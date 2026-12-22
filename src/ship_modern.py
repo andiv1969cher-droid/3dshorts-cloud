@@ -101,11 +101,6 @@ def deck_cells(s_list, zfun, mat, name, parent, select=None):
                 faces_a.append((n, n + 1, n + 2, n + 3))
     a = mesh(name, verts_a, faces_a, mat, parent=parent)
     b = mesh(name + "Panel", verts_b, faces_b, mat, parent=parent) if verts_b else None
-    for ob in (a, b):
-        if ob is not None:
-            sol = ob.modifiers.new("Solid", "SOLIDIFY")
-            sol.thickness = 0.03
-            sol.offset = -1.0
     return a, b
 
 
@@ -233,8 +228,8 @@ def build(scn, opts):
         x = s * L
         zt_ = top_z(s)
         w = halfwidth(s, zt_ - 0.3) - 0.25
-        box("Beam%.3f" % s, (x, 0, zt_ - 0.21), (0.08, 2 * w, 0.42), mats["steel"], parent=root)
-        box("BeamFl%.3f" % s, (x, 0, zt_ - 0.445), (0.2, 2 * w, 0.05), mats["steel"], parent=root)
+        box("Beam%.3f" % s, (x, 0, zt_ - 0.26), (0.08, 2 * w, 0.42), mats["steel"], parent=root)
+        box("BeamFl%.3f" % s, (x, 0, zt_ - 0.495), (0.2, 2 * w, 0.05), mats["steel"], parent=root)
         zm = deck_z(s)
         for side in (1, -1):
             outer, inner = [], []
@@ -249,18 +244,18 @@ def build(scn, opts):
             strip("FrameFl%+d%.3f" % (side, s), fl_a, fl_b, mats["steel"], parent=root)
     gx0, gx1 = FC_S * L, 170.0
     for y in (KN_Y, -KN_Y):
-        box("Girder%+.0f" % y, ((gx0 + gx1) / 2, y, zfc - 0.32), (gx1 - gx0, 0.08, 0.6), mats["steel"], parent=root)
-        box("GirderFl%+.0f" % y, ((gx0 + gx1) / 2, y, zfc - 0.65), (gx1 - gx0, 0.24, 0.06), mats["steel"], parent=root)
+        box("Girder%+.0f" % y, ((gx0 + gx1) / 2, y, zfc - 0.36), (gx1 - gx0, 0.08, 0.6), mats["steel"], parent=root)
+        box("GirderFl%+.0f" % y, ((gx0 + gx1) / 2, y, zfc - 0.69), (gx1 - gx0, 0.24, 0.06), mats["steel"], parent=root)
     for y in (-2.8, -1.4, 0.0, 1.4, 2.8):
-        box("Long%+.1f" % y, ((gx0 + gx1) / 2, y, zfc - 0.13), (gx1 - gx0, 0.05, 0.26), mats["steel"], parent=root)
+        box("Long%+.1f" % y, ((gx0 + gx1) / 2, y, zfc - 0.19), (gx1 - gx0, 0.05, 0.26), mats["steel"], parent=root)
     # кницы под кнехтом
     for dx in (-POST, POST):
         x = KN_X + dx
-        plate("Knee%+.1f" % dx, [(x, KN_Y - 0.58, zfc - 0.01), (x, KN_Y + 0.58, zfc - 0.01), (x, KN_Y + 0.06, zfc - 1.05), (x, KN_Y - 0.06, zfc - 1.05)],
+        plate("Knee%+.1f" % dx, [(x, KN_Y - 0.58, zfc - 0.06), (x, KN_Y + 0.58, zfc - 0.06), (x, KN_Y + 0.06, zfc - 1.05), (x, KN_Y - 0.06, zfc - 1.05)],
               0.03, mats["steel"], root, (1, 0, 0))
     for dy in (-0.36, 0.36):
         y = KN_Y + dy
-        plate("KneeL%+.2f" % dy, [(KN_X - 1.15, y, zfc - 0.01), (KN_X + 1.15, y, zfc - 0.01), (KN_X + 0.2, y, zfc - 1.05), (KN_X - 0.2, y, zfc - 1.05)],
+        plate("KneeL%+.2f" % dy, [(KN_X - 1.15, y, zfc - 0.06), (KN_X + 1.15, y, zfc - 0.06), (KN_X + 0.2, y, zfc - 1.05), (KN_X - 0.2, y, zfc - 1.05)],
               0.03, mats["steel"], root, (0, 1, 0))
 
     # светильники в отсеке
@@ -316,7 +311,7 @@ def build(scn, opts):
     if panel is not None and opts.get("panel"):
         dz, dy = opts["panel"]
         panel.location = (0, dy, dz)
-        panel.rotation_euler = (math.radians(9) * (dz / 3.2), 0, 0)
+        panel.rotation_euler = (math.radians(5) * (dy / 5.8), 0, 0)
 
     M.set_ghost(ghost_mats, opts.get("ghost", 0.0))
 

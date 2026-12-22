@@ -10,7 +10,7 @@ ZFC = SM.top_z(SM.KN_S) - SM.DRAFT          # палуба бака у кнех�
 KX, KY = SM.KN_X, SM.KN_Y
 ZD = SO.deck_z(SO.BX_S) - SO.DRAFT          # палуба парусника у битенга, мир
 BX = SO.BX
-PANEL = (3.2, 3.2)                          # плита: вверх и за борт
+PANEL = (0.5, 5.8)                          # плита: чуть вверх и за борт, как ящик
 
 STILLS = {
     "S1": dict(ship="modern", cam=((238, 52, 3.5), (160, -4, 11), 34), dof=None,
@@ -24,7 +24,7 @@ STILLS = {
     "S5": dict(ship="modern", cam=((KX + 1.2, KY - 3.6, ZFC - 1.4), (KX + 0.9, KY + 2.0, ZFC - 2.0), 24), dof=None,
                opts=dict(panel=PANEL, ocean=False), note="под палубой: бимсы, кницы, борт"),
     "S6": dict(ship="modern", cam=((205, 44, 6.0), (150, -2, 9), 40), dof=None,
-               opts=dict(ghost=1.0, path=True), note="призрачный корпус, путь нагрузки"),
+               opts=dict(ghost=1.0, path=True, exposure=-0.7), note="призрачный корпус, путь нагрузки"),
     "S7": dict(ship="old", cam=((BX - 8.8, -3.4, ZD + 2.1), (BX, 0.3, ZD + 1.0), 30), dof=(9.5, 5.6),
                opts=dict(), note="парусник: битенг и канат на палубе"),
     "S8": dict(ship="old", cam=((BX - 4.3, -4.2, ZD + 2.0), (BX, 0, ZD - 1.8), 28), dof=None,
@@ -51,8 +51,8 @@ def m1(t):
 
 def m2(t):
     """0–3 с: плита палубы поднимается и уходит за борт, камера подходит."""
-    dz = PANEL[0] * smooth(t / 1.5)
-    dy = PANEL[1] * smooth((t - 0.9) / 1.9)
+    dz = PANEL[0] * smooth(t / 0.8)
+    dy = PANEL[1] * smooth((t - 0.3) / 2.4)
     p = smooth(t / 3.0)
     loc = vlerp((KX - 7.0, KY - 6.2, ZFC + 5.0), (KX - 5.2, KY - 4.6, ZFC + 3.8), p)
     tgt = (KX + 0.3, KY, ZFC - 0.5)

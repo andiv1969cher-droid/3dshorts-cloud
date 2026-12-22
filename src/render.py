@@ -47,6 +47,7 @@ def render_still(name, out, samples, res):
     loc, tgt, focal = sh["cam"]
     common.camera(scn, loc, tgt, focal, dof=sh.get("dof"))
     common.setup_render(scn, res[0], res[1], samples)
+    scn.view_settings.exposure = opts.get("exposure", 0.25)
     scn.render.filepath = out
     t0 = time.time()
     bpy.ops.render.render(write_still=True)
@@ -66,6 +67,7 @@ def render_motion(name, frames, out_dir, samples, res):
         loc, tgt, focal = st["cam"]
         common.camera(scn, loc, tgt, focal, dof=st.get("dof"))
         common.setup_render(scn, res[0], res[1], samples, fps=fps)
+        scn.view_settings.exposure = opts.get("exposure", 0.25)
         path = os.path.join(out_dir, "%s_%04d.png" % (name, f))
         scn.render.filepath = path
         t0 = time.time()
