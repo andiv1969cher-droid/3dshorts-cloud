@@ -30,7 +30,7 @@ def _fill(cx, cy, cz, key_az, dist=3.0, dz=1.8, energy=140.0):
 FILL_M = [_fill(KX, KY, ZFC, KEY_M["azimuth_deg"], energy=320.0)]
 FILL_O = [_fill(BX, 0.0, ZD, KEY_O["azimuth_deg"], dist=2.2, dz=2.0, energy=360.0)]
 # сцена D (облёт битенга снизу, камера с борта −y): сильный мягкий источник со стороны камеры
-FILL_D = FILL_O + [dict(loc=(BX - 1.2, -1.7, ZD + 1.5), energy=1100.0, color=(1.0, 0.82, 0.64), radius=1.0)]
+FILL_D = FILL_O + [dict(loc=(BX - 1.2, -1.7, ZD + 1.5), energy=800.0, color=(1.0, 0.82, 0.64), radius=1.0)]
 
 
 def _bez(p0, p1, p2, t):
@@ -198,7 +198,7 @@ SHOTS = [
     dict(name="C", t0=5.10, t1=7.25, ship="old", cam=cam_C, xfade=0.0,
          opts=lambda tl, d: base_o(figure=True, t=3 + tl)),
     dict(name="D", t0=7.25, t1=11.35, ship="old", cam=cam_D, xfade=0.0,
-         opts=lambda tl, d: base_o(figure=True, fill=FILL_D, exposure=0.35, t=5 + tl)),
+         opts=lambda tl, d: base_o(figure=True, fill=FILL_D, exposure=0.22, t=5 + tl)),
     dict(name="E", t0=11.35, t1=14.65, ship="old", cam=cam_E, xfade=0.0,
          opts=lambda tl, d: base_o(ghost=smooth(tl / 1.0), path=tl > 2.2, ocean=False, t=9 + tl)),
     dict(name="F", t0=14.65, t1=17.55, ship="old", cam=cam_F, xfade=0.0,
