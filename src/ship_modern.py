@@ -212,7 +212,8 @@ def build(scn, opts):
     pB, pA = ropes.entry_point(cA, cB, R)
     lead = [(178.0, 7.6, zfc - 0.9), (174.2, 5.4, zfc + 0.42), (171.3, y_fl, zfc + 0.55), (pB[0] + 1.2, pB[1] + 0.02, z0 + 0.03), (pB[0], pB[1], z0)]
     layer = 2 * ROPE_R * 1.08
-    eight = ropes.figure_eight(cA, cB, R, z0 + layer, layer, 3, final_arc=90)
+    wraps = opts.get("wraps", 3)
+    eight = ropes.figure_eight(cA, cB, R, z0 + layer, layer, wraps, final_arc=90)
     zt = eight[-1][2]
     hands = (KN_X - 2.28, KN_Y - 1.11, zfc + 1.03)
     tail = [(KN_X - 1.3, KN_Y - 0.5, zt + 0.1), (KN_X - 1.75, KN_Y - 0.8, zfc + 0.98), hands,
@@ -222,6 +223,7 @@ def build(scn, opts):
     mats["rope"] = M.rope_hero("Mooring", ropes.length(path)) if hero else M.rope("Mooring", ropes.length(path))
     tube("Mooring", path, ROPE_R, mats["rope"], parent=root, res=7)
     M.set_glow([mats["rope"]], opts.get("rope_glow", 0.0))
+    M.set_slide([mats["rope"]], opts.get("slide", 0.0))
 
     # набор под палубой бака
     fc_stations = [s for s in uniq if FC_S - 1e-9 <= s <= 0.985]

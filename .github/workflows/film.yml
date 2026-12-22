@@ -1,0 +1,125 @@
+name: film
+on:
+  workflow_dispatch:
+    inputs:
+      fps:
+        description: "кадров в секунду"
+        default: "12"
+      res:
+        description: "размер кадра"
+        default: "540x960"
+      samples:
+        description: "сэмплы"
+        default: "16"
+      chunk:
+        description: "кадров на задачу"
+        default: "24"
+      only:
+        description: "только эти сцены через запятую (пусто = все)"
+        default: ""
+permissions:
+  contents: write
+env:
+  BLENDER_VER: "4.2.3"
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ~/blender
+          key: blender-${{ env.BLENDER_VER }}-linux-x64
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender
+          MAJ="${BLENDER_VER%.*}"
+          curl -fsSL "https://download.blender.org/release/Blender${MAJ}/blender-${BLENDER_VER}-linux-x64.tar.xz" | tar xJ -C ~/blender --strip-components=1
+      - id: m
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libegl1 >/dev/null
+          J=$(~/blender/blender -b -noaudio --python-exit-code 1 -P tools/plan_film.py -- --fps "${{ inputs.fps }}" --chunk "${{ inputs.chunk }}" | sed -n 's/^PLAN //p')
+          if [ -n "${{ inputs.only }}" ]; then
+            J=$(python3 -c 'import json,sys; only=set(s.strip() for s in sys.argv[2].split(",")); print(json.dumps([j for j in json.loads(sys.argv[1]) if j.split(":")[0] in only]))' "$J" "${{ inputs.only }}")
+          fi
+          echo "$J"
+          echo "matrix=$J" >> "$GITHUB_OUTPUT"
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        job: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ~/blender
+          key: blender-${{ env.BLENDER_VER }}-linux-x64
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender
+          MAJ="${BLENDER_VER%.*}"
+          curl -fsSL "https://download.blender.org/release/Blender${MAJ}/blender-${BLENDER_VER}-linux-x64.tar.xz" | tar xJ -C ~/blender --strip-components=1
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libegl1 >/dev/null
+      - name: render
+        env:
+          FPS: ${{ inputs.fps }}
+          RES: ${{ inputs.res }}
+          SAMPLES: ${{ inputs.samples }}
+        run: |
+          t0=$(date +%s)
+          rc=0
+          bash tools/render_job.sh "${{ matrix.job }}" out > render.log 2>&1 || rc=$?
+          grep -v -E '^(Fra:|Saved:|Time:)' render.log | tail -n 60
+          n=$(ls out/*.png 2>/dev/null | wc -l)
+          echo "wall=$(( $(date +%s) - t0 ))s frames=$n rc=$rc" | tee "out/$(echo '${{ matrix.job }}' | tr ':' '_').time.txt"
+          if [ "$rc" -ne 0 ] || [ "$n" -eq 0 ]; then echo "::error::рендер не дал кадров (rc=$rc)"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film-${{ strategy.job-index }}
+          path: out
+          retention-days: 7
+  assemble:
+    needs: render
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: film-*
+          merge-multiple: true
+          path: all
+      - name: assemble
+        run: |
+          sudo apt-get install -y -qq ffmpeg imagemagick python3-numpy >/dev/null
+          ls all | head -5; ls all | wc -l
+          mkdir -p pack
+          cat all/*.time.txt > pack/render_times.txt || true
+          python3 tools/assemble.py --frames all --fps "${{ inputs.fps }}" --voice audio/knecht.mp3 --out pack/preview.mp4
+          # контактный лист: первый кадр каждой сцены
+          FIRST=$(for n in A B C D E F G H I J K L1 L2 M N O1 O2 P; do ls all/${n}_*.png 2>/dev/null | head -1; done)
+          [ -n "$FIRST" ] && montage $FIRST -tile 6x -geometry 270x480+4+4 -background '#101214' pack/contact_shots.jpg || true
+          ffprobe -v error -show_entries format=duration -of default=nw=1 pack/preview.mp4
+          ls -la pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stop3-package
+          path: pack
+          retention-days: 14
+      - name: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="stop3-${{ github.run_number }}"
+          gh release create "$TAG" pack/* --title "СТОП 3 · превью ролика · прогон ${{ github.run_number }}" \
+            --notes "Черновой превью целиком под озвучку, звук кодом. Времена рендера — render_times.txt." || true

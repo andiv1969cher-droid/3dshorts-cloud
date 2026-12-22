@@ -270,7 +270,10 @@ def rope(name, length_m, color="#cfc8b4", dark="#7d7461", pitch=0.11, wet=True):
     tc = nt.nodes.new("ShaderNodeTexCoord")
     sep = nt.nodes.new("ShaderNodeSeparateXYZ")
     nt.links.new(tc.outputs["UV"], sep.inputs[0])
-    along = _math(nt, "MULTIPLY", sep.outputs["X"], length_m / pitch)
+    sl = nt.nodes.new("ShaderNodeValue")
+    sl.name = "slide"
+    sl.outputs[0].default_value = 0.0
+    along = _math(nt, "MULTIPLY_ADD", sep.outputs["X"], length_m / pitch, _math(nt, "MULTIPLY", sl.outputs[0], length_m / pitch))
     phase = _math(nt, "ADD", along, sep.outputs["Y"])
     frac = _math(nt, "FRACT", _math(nt, "MULTIPLY", phase, 3.0))
     # профиль пряди: 0..1..0
@@ -295,6 +298,14 @@ def rope(name, length_m, color="#cfc8b4", dark="#7d7461", pitch=0.11, wet=True):
 def set_glow(mats, value):
     for m in mats:
         n = m.node_tree.nodes.get("glow")
+        if n is not None:
+            n.outputs[0].default_value = value
+
+
+def set_slide(mats, value):
+    """Сдвиг прядей вдоль каната (в долях длины) — канат «ползёт»."""
+    for m in mats:
+        n = m.node_tree.nodes.get("slide")
         if n is not None:
             n.outputs[0].default_value = value
 
@@ -537,7 +548,10 @@ def rope_hero(name, length_m, color="#d2cbb6", dark="#6f6652", pitch=0.11):
     tc = nt.nodes.new("ShaderNodeTexCoord")
     sep = nt.nodes.new("ShaderNodeSeparateXYZ")
     nt.links.new(tc.outputs["UV"], sep.inputs[0])
-    along = _math(nt, "MULTIPLY", sep.outputs["X"], length_m / pitch)
+    sl = nt.nodes.new("ShaderNodeValue")
+    sl.name = "slide"
+    sl.outputs[0].default_value = 0.0
+    along = _math(nt, "MULTIPLY_ADD", sep.outputs["X"], length_m / pitch, _math(nt, "MULTIPLY", sl.outputs[0], length_m / pitch))
     phase = _math(nt, "ADD", along, sep.outputs["Y"])
     frac = _math(nt, "FRACT", _math(nt, "MULTIPLY", phase, 3.0))
     prof = _math(nt, "SINE", _math(nt, "MULTIPLY", frac, 3.14159))

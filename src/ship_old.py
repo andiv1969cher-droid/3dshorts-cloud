@@ -145,8 +145,13 @@ def build(scn, opts):
     layer = 2 * CABLE_R * 1.08
     eight = ropes.figure_eight(cA, cB, R, z0 + layer, layer, 2, final_arc=90, bump=0.11)
     zt = eight[-1][2]
-    tail = [(BX - 1.2, 1.45, zt), (BX - 2.3, 1.55, z0 + 0.1), (BX - 3.0, 1.75, z0)]
-    coil = ropes.flemish_coil((BX - 3.9, 1.95), z0, 0.95, layer, 2.4, start_angle=35)
+    hands = (BX - 2.15, 2.25, zd + 1.0)
+    tail = [(BX - 1.2, 1.5, zt + 0.1), (BX - 1.7, 1.95, zd + 0.9), hands, (BX - 2.9, 2.4, zd + 0.5), (BX - 3.3, 2.1, z0)]
+    coil = ropes.flemish_coil((BX - 4.1, 1.75), z0, 0.95, layer, 2.4, start_angle=35)
+    if opts.get("figure", False):
+        import figure
+        yaw = math.degrees(math.atan2(2.25 - 2.75, (BX - 2.15) - (BX - 2.8)))
+        figure.mannequin("SailorOld", (BX - 2.8, 2.75, zd - DRAFT), yaw, M.oilskin("Wool"), hands_fwd=0.72)
     path = ropes.resample(lead + eight + tail + coil, 0.06)
     mats["cable"] = M.tar_rope("Cable", ropes.length(path))
     tube("Cable", path, CABLE_R, mats["cable"], parent=root, res=7)
@@ -201,6 +206,9 @@ def build(scn, opts):
         from common import haze, ocean
         ocean(M.water("WaterCalm", deep="#0d2c2e"), (23, 0, 0), t=opts.get("t", 3.0), size=80, repeat=8,
               scale=0.4, chop=0.8, wind=7.0, seabed_mat=M.seabed())
-        haze((23, 0, 0), 1600, 300, density=0.0014, color=(0.8, 0.78, 0.72))
+        if opts.get("hero", False):
+            haze((30, 0, 0), 800, 260, density=opts.get("haze", 0.0026), color=(0.9, 0.78, 0.6))
+        else:
+            haze((23, 0, 0), 1600, 300, density=0.0014, color=(0.8, 0.78, 0.72))
 
     return {"root": root, "ghost_mats": ghost_mats, "zd": zd - DRAFT}

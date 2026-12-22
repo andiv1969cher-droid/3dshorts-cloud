@@ -83,11 +83,36 @@ def render_motion(name, frames, out_dir, samples, res):
         print("RENDER %s f%04d t=%.2f %.1fs -> %s" % (name, f, t, time.time() - t0, path), flush=True)
 
 
+def render_film(shot_name, frames, out_dir, samples, res, fps):
+    """Кадры одной сцены монтажного листа; локальное время tl = f/fps."""
+    import film
+    sh = film.by_name(shot_name)
+    d = sh["t1"] - sh["t0"]
+    os.makedirs(out_dir, exist_ok=True)
+    for f in frames:
+        tl = f / fps
+        opts = dict(sh["opts"](tl, d))
+        opts.setdefault("ocean", True)
+        scn, _ = build(sh["ship"], opts)
+        loc, tgt, focal, dof = sh["cam"](min(tl, d), d)
+        common.camera(scn, loc, tgt, focal, dof=dof)
+        common.setup_render(scn, res[0], res[1], samples, fps=fps)
+        scn.view_settings.exposure = opts.get("exposure", 0.25)
+        path = os.path.join(out_dir, "%s_%04d.png" % (shot_name, f))
+        scn.render.filepath = path
+        t0 = time.time()
+        bpy.ops.render.render(write_still=True)
+        print("RENDER %s f%04d tl=%.2f %.1fs -> %s" % (shot_name, f, tl, time.time() - t0, path), flush=True)
+
+
 def main():
     res = tuple(int(v) for v in arg("--res", "1080x1920").split("x"))
     samples = int(arg("--samples", "96"))
     if arg("--shot"):
         render_still(arg("--shot"), arg("--out", "out/still.png"), samples, res)
+    elif arg("--film"):
+        a, b = arg("--frames", "0-11").split("-")
+        render_film(arg("--film"), range(int(a), int(b) + 1), arg("--out", "out"), samples, res, int(arg("--fps", "12")))
     elif arg("--motion"):
         a, b = arg("--frames", "0-11").split("-")
         render_motion(arg("--motion"), range(int(a), int(b) + 1), arg("--out", "out"), samples, res)
