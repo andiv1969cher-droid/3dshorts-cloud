@@ -219,9 +219,10 @@ def e2(i, t):
     return out
 
 
-def chart_layer(t, w, h, title="ЦЕНА ТОПЛИВА, +5 %", val="18,6 %", seed=4, color=NEON):
+def chart_layer(t, w, h, title="ЦЕНА ТОПЛИВА, +5 %", val="18,6 %", seed=4, color=NEON, glow_r=8):
     r = np.random.default_rng(seed)
     lay = Image.new("RGBA", (w, h), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    txt = Image.new("RGBA", (w, h), (0, 0, 0, 0)); td = ImageDraw.Draw(txt)
     n = 40
     ys = np.cumsum(r.normal(0.3, 1.0, n)); ys = (ys - ys.min()) / (ys.max() - ys.min() + 1e-6)
     pts = [(int(w * 0.05 + j * w * 0.9 / (n - 1)), int(h * 0.75 - ys[j] * h * 0.5)) for j in range(n)]
@@ -232,11 +233,15 @@ def chart_layer(t, w, h, title="ЦЕНА ТОПЛИВА, +5 %", val="18,6 %", se
     d.line(pts[:m], fill=(*color, 240), width=int(3 * S))
     x, y = pts[m - 1]
     d.ellipse((x - 6 * S, y - 6 * S, x + 6 * S, y + 6 * S), fill=(*NEON2, 255))
-    d.text((w * 0.05, h * 0.05), title, font=F_S, fill=(*INK, 230))
+    td.text((w * 0.05, h * 0.05), title, font=F_S, fill=(*INK, 230))
     if k >= 1:
-        d.text((x + 14 * S, y - 30 * S), val, font=F_M, fill=(*ORANGE, 255))
+        tw = td.textlength(val, font=F_M)
+        vx = x + 14 * S if x + 14 * S + tw < w * 0.98 else x - tw - 14 * S
+        td.text((vx, y - 34 * S), val, font=F_M, fill=(*ORANGE, 255))
     d.line([(w * 0.05, h * 0.9), (w * 0.95, h * 0.9)], fill=(*INK, 90), width=int(1 * S))
-    return lay
+    out = glow(lay, glow_r, 1.2) if glow_r else lay
+    out.alpha_composite(txt)
+    return out
 
 
 def tilt(lay, dst_w, dst_h, skew=0.12):
@@ -249,7 +254,7 @@ def e3(i, t):
     """График-линия в неоне над сценой."""
     out = dark_bg(4)
     out.alpha_composite(render_port(cam_at(t)[0], CAM0[1], "wire", wire_color=(40, 90, 130), alpha=110))
-    ch = glow(chart_layer(t, int(W * 0.5), int(H * 0.45)), 8, 1.2)
+    ch = chart_layer(t, int(W * 0.5), int(H * 0.45))
     ch = tilt(ch, ch.width, ch.height, 0.10 + 0.02 * math.sin(t))
     out.alpha_composite(ch, (int(W * 0.3), int(H * 0.22 + 6 * S * math.sin(t * 1.3))))
     return out
@@ -296,16 +301,16 @@ def e5(i, t):
     """Вихри-спирали из частиц поверх карты."""
     out = dark_bg(6)
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
-    for ci, (cx, cy, rot, sz) in enumerate([(0.3, 0.45, 1.0, 1.0), (0.65, 0.6, -0.8, 0.7), (0.8, 0.25, 1.2, 0.5)]):
+    for ci, (cx, cy, rot, sz) in enumerate([(0.32, 0.5, 1.0, 1.0), (0.68, 0.62, -0.8, 0.75), (0.8, 0.22, 1.2, 0.5)]):
         k = ease((t - ci * 0.3) / 1.0)
-        for arm in range(3):
-            for j in range(90):
-                a = j * 0.11 + arm * 2.094 + t * rot * 1.5
-                r = (8 + j * 2.6) * S * sz * k
-                x, y = cx * W + r * math.cos(a), cy * H + r * math.sin(a) * 0.75
-                rr = (1.2 + (1 - j / 90) * 2.0) * S
-                d.ellipse((x - rr, y - rr, x + rr, y + rr), fill=(*NEON2, int(220 * (1 - j / 90) * k)))
-    out.alpha_composite(glow(lay, 8, 1.2))
+        for arm in range(4):
+            for j in range(160):
+                a = j * 0.075 + arm * 1.571 + t * rot * 1.5
+                r = (10 + j * 3.2) * S * sz * k
+                x, y = cx * W + r * math.cos(a), cy * H + r * math.sin(a) * 0.72
+                rr = (1.4 + (1 - j / 160) * 2.6) * S
+                d.ellipse((x - rr, y - rr, x + rr, y + rr), fill=(*NEON2, int(240 * (1 - j / 160) ** 0.7 * k)))
+    out.alpha_composite(glow(lay, 10, 1.5))
     ImageDraw.Draw(out).text((W * 0.05, H * 0.08), "ШТОРМ · ЧЁРНОЕ МОРЕ", font=F_M, fill=(*INK, 255))
     return out
 
@@ -341,8 +346,9 @@ def sphere_pt(lon, lat, R, cx, cy, rot):
     return cx + x * R, cy - y * R, z
 
 
-def draw_globe(lay, t, cx, cy, R, mesh=True, cont=True, lights=False, rot_speed=12):
+def draw_globe(lay, t, cx, cy, R, mesh=True, cont=True, lights=False, rot_speed=12, dim=False):
     d = ImageDraw.Draw(lay); rot = t * rot_speed
+    cont_col = (70, 90, 120) if dim else NEON2
     if mesh:
         for lat in range(-75, 90, 15):
             pts = [sphere_pt(lon, lat, R, cx, cy, rot) for lon in range(0, 361, 6)]
@@ -359,19 +365,19 @@ def draw_globe(lay, t, cx, cy, R, mesh=True, cont=True, lights=False, rot_speed=
             pts = [sphere_pt(lo, la, R, cx, cy, rot) for lo, la in ring]
             for a, b in zip(pts, pts[1:]):
                 if a[2] > 0.02 and b[2] > 0.02:
-                    d.line([a[:2], b[:2]], fill=(*NEON2, int(60 + 190 * min(a[2], 1))), width=max(1, int(1.6 * S)))
+                    d.line([a[:2], b[:2]], fill=(*cont_col, int(60 + 190 * min(a[2], 1))), width=max(1, int(1.6 * S)))
     if lights:
         r = np.random.default_rng(11)
         for ring in COUNTRIES:
             if len(ring) < 20:
                 continue
             xs = [p[0] for p in ring]; ys = [p[1] for p in ring]
-            for _ in range(len(ring) // 3):
+            for _ in range(len(ring)):
                 lo, la = r.uniform(min(xs), max(xs)), r.uniform(min(ys), max(ys))
                 x, y, z = sphere_pt(lo, la, R, cx, cy, rot)
                 if z > 0.05:
-                    rr = (0.6 + r.random() * 1.2) * S
-                    d.ellipse((x - rr, y - rr, x + rr, y + rr), fill=(255, 210, 140, int(200 * z)))
+                    rr = (0.8 + r.random() * 1.6) * S
+                    d.ellipse((x - rr, y - rr, x + rr, y + rr), fill=(255, 215, 150, int(240 * z)))
 
 
 def e6(i, t):
@@ -434,7 +440,7 @@ def e8(i, t):
     out.alpha_composite(render_port(cam_at(t)[0], CAM0[1], "wire", wire_color=(40, 90, 130), alpha=110))
     if query_bar(out, t, "Как рост цены топлива на 5 % ударит по марже?"):
         ch = chart_layer(t - 1.9, int(W * 0.5), int(H * 0.45))
-        ch = tilt(glow(ch, 8, 1.2), ch.width, ch.height, 0.1)
+        ch = tilt(ch, ch.width, ch.height, 0.1)
         out.alpha_composite(ch, (int(W * 0.3), int(H * 0.3)))
     return out
 
@@ -447,20 +453,20 @@ def e10(i, t):
     for _ in range(400):
         x, y = r.uniform(0, W), r.uniform(0, H * 0.6); s = r.uniform(0.4, 1.4) * S
         d.ellipse((x - s, y - s, x + s, y + s), fill=(220, 225, 240, int(r.uniform(60, 200))))
-    R = H * 1.35; cx, cy = W * 0.5, H * 1.35 - 10 * S * t
+    R = H * 0.98; cx, cy = W * 0.5, H * 1.08 - 8 * S * t
     d.ellipse((cx - R, cy - R, cx + R, cy + R), fill=(6, 8, 12, 255))
     rim = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ImageDraw.Draw(rim).ellipse((cx - R, cy - R, cx + R, cy + R), outline=(90, 160, 255, 230), width=int(5 * S))
     out.alpha_composite(glow(rim, 18, 1.6))
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_globe(lay, t * 0.2, cx, cy, R, mesh=False, cont=False, lights=True, rot_speed=4)
-    out.alpha_composite(glow(lay, 4, 0.8))
+    draw_globe(lay, t * 0.2, cx, cy, R, mesh=False, cont=True, lights=True, rot_speed=4, dim=True)
+    out.alpha_composite(glow(lay, 4, 0.9))
     fl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     k = ease((t - 0.5) / 1.5)
     fx, fy = cx + R * math.cos(math.radians(-50)), cy + R * math.sin(math.radians(-50))
-    rr = 70 * S * k
+    rr = 26 * S * k
     ImageDraw.Draw(fl).ellipse((fx - rr, fy - rr, fx + rr, fy + rr), fill=(255, 240, 210, int(255 * k)))
-    out.alpha_composite(glow(fl, 60, 1.8))
+    out.alpha_composite(glow(fl, 90, 2.2))
     kk = ease((t - 1.0) / 0.8)
     if kk > 0:
         ImageDraw.Draw(out).text((W / 2, H * 0.5), "МАТРИЦА ВЛАСТИ · ВЫПУСК", font=F_T, fill=(*INK, int(255 * kk)), anchor="mm")
@@ -484,7 +490,7 @@ def e11(i, t):
     draw_globe(gl, t, gl.width / 2, gl.height / 2, gl.width * 0.42)
     pan.alpha_composite(glow(gl, 5), (int(w * 0.32), int(h * 0.2)))
     ch = chart_layer(t, int(w * 0.3), int(h * 0.4), "ЗАДЕРЖКИ, Ч", "+23", seed=8)
-    pan.alpha_composite(glow(ch, 6), (int(w * 0.68), int(h * 0.2)))
+    pan.alpha_composite(ch, (int(w * 0.68), int(h * 0.2)))
     pan = pan.transform((w, h), Image.QUAD, (0, int(h * 0.06 * math.sin(t * 0.6)), 0, h, w, h - int(h * 0.05), w, int(h * 0.04)), Image.BICUBIC)
     out.alpha_composite(pan, (int(W * 0.15), int(H * 0.15)))
     return out
@@ -495,11 +501,11 @@ def ship_scene(t):
     photo = water_photo(5)
     objs = [box(0, 0, -1.5, 40, 9, 4.0, (45, 55, 75)), box(12, 0, 2.5, 8, 7, 6, (225, 225, 230))] + \
            [box(-16 + c * 5, 0, 2.5, 4.6, 7, 2.6, [(200, 60, 50), (40, 90, 160), (60, 140, 80)][c % 3]) for c in range(5)]
-    cam = ((-10 + 4 * t, 60, 14), (0, 0, 2))
-    photo.alpha_composite(render_port(cam, cam[1], "shaded", objs))
-    pv = [project(v, cam, cam[1]) for v in objs[0]["v"]] + [project(v, cam, cam[1]) for v in objs[1]["v"]]
+    pos, look = (-10 + 4 * t, 60, 14), (0, 0, 2)
+    photo.alpha_composite(render_port(pos, look, "shaded", objs))
+    pv = [project(v, pos, look) for v in objs[0]["v"]] + [project(v, pos, look) for v in objs[1]["v"]]
     xs = [p[0] for p in pv]; ys = [p[1] for p in pv]
-    return photo, (min(xs), min(ys), max(xs), max(ys)), objs, cam
+    return photo, (min(xs), min(ys), max(xs), max(ys)), objs, (pos, look)
 
 
 def osc(lay, x, y, w, h, t, seed, label):
@@ -544,7 +550,7 @@ def e13(i, t):
     lum = a.mean(-1, keepdims=True) / 255
     blue = np.concatenate([lum * 40 + 10, lum * 90 + 30, lum * 200 + 70], -1)
     out = Image.fromarray(np.clip(a * (1 - k) + blue * k, 0, 255).astype(np.uint8)).convert("RGBA")
-    out.alpha_composite(glow(render_port(cam, cam[1], "wire", objs, wire_color=(160, 210, 255), alpha=int(220 * k)), 5, 0.8))
+    out.alpha_composite(glow(render_port(cam[0], cam[1], "wire", objs, wire_color=(160, 210, 255), alpha=int(220 * k)), 5, 0.8))
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
     x0, y0, x1, y1 = bb
     if k >= 1:
@@ -569,8 +575,9 @@ def e13(i, t):
             xx = x1 + 40 * S
             d.line([(xx, y0), (xx, y0 + (y1 - y0) * kk)], fill=(*INK, 230), width=int(2 * S))
             d.text((xx + 10 * S, (y0 + y1) / 2), "ОСАДКА 14 М", font=F_XS, fill=(*INK, int(255 * kk)))
-        lay.alpha_composite(chart_layer(t - 1.2, int(W * 0.24), int(H * 0.26), "СОПРОТИВЛЕНИЕ", "0,82", seed=9, color=NEON2), (int(W * 0.72), int(H * 0.66)))
     out.alpha_composite(glow(lay, 6, 1.0))
+    if k >= 1:
+        out.alpha_composite(chart_layer(t - 1.2, int(W * 0.24), int(H * 0.26), "СОПРОТИВЛЕНИЕ", "0,82", seed=9, color=NEON2, glow_r=5), (int(W * 0.72), int(H * 0.66)))
     ImageDraw.Draw(out).text((W * 0.04, H * 0.06), "РЕЖИМ ЧЕРТЕЖА", font=F_M, fill=(*INK, int(255 * k)))
     return out
 
