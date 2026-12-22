@@ -358,6 +358,7 @@ def fill_light(loc, energy=120.0, color=(1.0, 0.8, 0.6), radius=1.2, name="Fill"
     ld.shadow_soft_size = radius
     ob = bpy.data.objects.new(name, ld)
     ob.location = loc
+    ob.visible_glossy = False   # не рисовать «блин» отражения на мокрой палубе
     link(ob)
     return ob
 

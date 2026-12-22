@@ -97,7 +97,7 @@ def main():
          "-filter_complex",
          "[1:a]aformat=channel_layouts=stereo,volume=1.0[v];[2:a]volume=0.9[f];[v][f]amix=inputs=2:duration=longest:normalize=0,"
          "loudnorm=I=-14:TP=-1.5:LRA=11[a]",
-         "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out])
+         "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-crf", "19", "-preset", "medium", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out])
     with open(os.path.splitext(out)[0] + "_report.txt", "w", encoding="utf-8") as f:
         f.write("длительность видео: %.2f с\n" % cur_dur)
         f.write("склейки встык: %s\n" % ", ".join("%.2f" % c for c in cuts))
