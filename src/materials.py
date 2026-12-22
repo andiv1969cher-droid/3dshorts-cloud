@@ -436,10 +436,11 @@ def bitt_paint_hero(name="BittPaintHero"):
     paint_n = _noise(nt, 7, 5, 0.6, tc.outputs["Object"])
     paint = _ramp(nt, [(0.4, _rgb("#141617")), (0.8, _rgb("#30322f"))])
     nt.links.new(paint_n, paint.inputs[0])
-    # сколы: кромки + шум
-    edge = _pointiness_mask(nt, 0.52, 0.6)
-    chip_n = _noise(nt, 18, 4, 0.7, tc.outputs["Object"])
-    chip = _math(nt, "MULTIPLY", edge, _math(nt, "GREATER_THAN", chip_n, 0.42))
+    # сколы: у верхней кромки и у основания (локальная z тумбы -0.575..0.575), по шуму
+    rim = _math(nt, "MAXIMUM", _math(nt, "GREATER_THAN", z, 0.47), _math(nt, "LESS_THAN", z, -0.5))
+    chip_n = _noise(nt, 22, 4, 0.7, tc.outputs["Object"])
+    chip = _math(nt, "MULTIPLY", rim, _math(nt, "GREATER_THAN", chip_n, 0.52))
+    chip = _math(nt, "MAXIMUM", chip, _math(nt, "GREATER_THAN", _noise(nt, 9, 3, 0.6, tc.outputs["Object"]), 0.72))
     # пояс износа по высоте тумбы (локальная z цилиндра: -h/2..h/2)
     band = _math(nt, "MULTIPLY", _math(nt, "GREATER_THAN", z, -0.55), _math(nt, "LESS_THAN", z, -0.12))
     band = _math(nt, "MULTIPLY", band, _math(nt, "GREATER_THAN", _noise(nt, 9, 3, 0.5, tc.outputs["Object"]), 0.35))

@@ -353,6 +353,9 @@ def build(scn, opts):
     if opts.get("ocean", True):
         from common import haze, ocean
         ocean(M.water(), (90, 0, 0), t=opts.get("t", 3.0), seabed_mat=M.seabed())
-        haze((90, 0, 0), 2600, 420, density=opts.get("haze", 0.0011))
+        if hero:
+            haze((165, 0, 0), 900, 300, density=opts.get("haze", 0.0022), color=(0.9, 0.78, 0.62))
+        else:
+            haze((90, 0, 0), 2600, 420, density=opts.get("haze", 0.0011))
 
     return {"root": root, "panel": panel, "ghost_mats": ghost_mats, "rope_mat": mats["rope"], "zfc": zfc - DRAFT}

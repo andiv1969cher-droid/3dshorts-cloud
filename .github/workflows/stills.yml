@@ -90,9 +90,9 @@ jobs:
           mkdir -p pack
           ls all
           cp all/*.time.txt pack/ 2>/dev/null || true
-          if ls all/S*.png >/dev/null 2>&1; then
-            cp all/S*.png pack/
-            montage all/S*.png -tile 4x -geometry 540x960+6+6 -background '#101214' -title "" pack/contact_stills.jpg
+          if ls all/[SH]*.png >/dev/null 2>&1; then
+            cp all/[SH]*.png pack/
+            montage all/[SH]*.png -tile 4x -geometry 540x960+6+6 -background '#101214' -title "" pack/contact_stills.jpg
           fi
           for m in M1 M2; do
             if ls all/${m}_*.png >/dev/null 2>&1; then
