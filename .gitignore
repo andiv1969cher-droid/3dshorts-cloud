@@ -1,0 +1,5 @@
+out/
+renders/
+__pycache__/
+*.blend1
+.env

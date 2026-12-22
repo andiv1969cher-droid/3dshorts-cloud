@@ -1,0 +1,111 @@
+name: stills
+on:
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: "задачи через запятую (all = всё)"
+        default: "all"
+      samples:
+        description: "сэмплы стиллов"
+        default: "96"
+      msamples:
+        description: "сэмплы движения"
+        default: "24"
+permissions:
+  contents: write
+env:
+  BLENDER_VER: "4.2.3"
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        run: |
+          if [ "${{ inputs.jobs }}" = "all" ]; then
+            J='["S1","S2","S3","S4","S5","S6","S7","S8","M1a","M1b","M1c","M1d","M2a","M2b","M2c"]'
+          else
+            J=$(python3 -c 'import json,sys; print(json.dumps([s.strip() for s in sys.argv[1].split(",") if s.strip()]))' "${{ inputs.jobs }}")
+          fi
+          echo "matrix=$J" >> "$GITHUB_OUTPUT"
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: cache blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/blender
+          key: blender-${{ env.BLENDER_VER }}-linux-x64
+      - name: get blender
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender
+          MAJ="${BLENDER_VER%.*}"
+          curl -fsSL "https://download.blender.org/release/Blender${MAJ}/blender-${BLENDER_VER}-linux-x64.tar.xz" | tar xJ -C ~/blender --strip-components=1
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libegl1 >/dev/null
+          ~/blender/blender --version
+      - name: render
+        env:
+          SAMPLES: ${{ inputs.samples }}
+          MSAMPLES: ${{ inputs.msamples }}
+        run: |
+          t0=$(date +%s)
+          bash tools/render_job.sh "${{ matrix.job }}" out 2>&1 | grep -v -E '^(Fra:|Saved:|Time:)' | tail -n 80
+          echo "wall=$(( $(date +%s) - t0 ))s" | tee out/${{ matrix.job }}.time.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.job }}
+          path: out
+          retention-days: 7
+  assemble:
+    needs: render
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: all
+      - name: sheets and movies
+        run: |
+          sudo apt-get install -y -qq ffmpeg imagemagick >/dev/null
+          mkdir -p pack
+          ls all
+          cp all/*.time.txt pack/ 2>/dev/null || true
+          if ls all/S*.png >/dev/null 2>&1; then
+            cp all/S*.png pack/
+            montage all/S*.png -tile 4x -geometry 540x960+6+6 -background '#101214' -title "" pack/contact_stills.jpg
+          fi
+          for m in M1 M2; do
+            if ls all/${m}_*.png >/dev/null 2>&1; then
+              ffmpeg -loglevel error -y -framerate 12 -pattern_type glob -i "all/${m}_*.png" -c:v libx264 -pix_fmt yuv420p -crf 18 pack/${m}.mp4
+              montage $(ls all/${m}_*.png | awk 'NR%4==1') -tile 6x -geometry 270x480+4+4 -background '#101214' pack/contact_${m}.jpg
+            fi
+          done
+          ls -la pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stop2-package
+          path: pack
+          retention-days: 14
+      - name: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="stop2-${{ github.run_number }}"
+          gh release create "$TAG" pack/* --title "СТОП 2 · стиллы и тест движения · прогон ${{ github.run_number }}" \
+            --notes "Стилл-кадры S1–S8, тесты движения M1 (0–4 с) и M2 (раскрытие), контактные листы. Время рендера — в *.time.txt." || true

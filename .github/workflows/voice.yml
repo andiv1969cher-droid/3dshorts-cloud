@@ -1,0 +1,40 @@
+name: voice
+on:
+  workflow_dispatch:
+    inputs:
+      text:
+        description: "файл текста"
+        default: "text/knecht.txt"
+      out:
+        description: "основа имени результата"
+        default: "audio/knecht"
+      template:
+        description: "голос (шаблон в сервисе)"
+        default: "ПЛАНЕТА"
+permissions:
+  contents: write
+concurrency:
+  group: voice
+jobs:
+  voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: synth
+        env:
+          VOICEGEN_API_KEY: ${{ secrets.VOICEGEN_API_KEY }}
+          VOICEGEN_API_URL: https://api.qw1voicegencore.pro
+        run: python3 tools/voice.py "${{ inputs.text }}" "${{ inputs.out }}" --template "${{ inputs.template }}"
+      - name: probe
+        run: |
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          ffprobe -v error -show_entries format=duration -of default=nw=1 "${{ inputs.out }}.mp3"
+          tail -n 6 "${{ inputs.out }}.srt"
+      - name: commit
+        run: |
+          git config user.name "voice-bot"
+          git config user.email "voice-bot@users.noreply.github.com"
+          git add "${{ inputs.out }}.mp3" "${{ inputs.out }}.srt"
+          git commit -m "озвучка: ${{ inputs.out }} (${{ inputs.template }})" || echo "nothing to commit"
+          git push
