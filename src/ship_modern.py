@@ -39,15 +39,24 @@ def halfwidth(s, z):
         bf = 1.0
     else:
         u = (s - 0.66) / 0.34
-        bf = max(0.0, 1.0 - u ** 2.3)
+        bf = max(0.0, 1.0 - u ** 1.7)
     bow = smooth((s - 0.66) / 0.34) if s > 0.66 else 0.0
     stern = smooth(1 - s / 0.2) if s < 0.2 else 0.0
     mid = 1.0 - bow - stern
     rb = 3.5
     wm = math.sqrt(max(0.0, 1 - ((rb - z) / rb) ** 2)) if z < rb else 1.0
-    wv = v ** 1.5
+    wv = v ** 1.9
+    flare = 1.0 + 0.35 * bow * max(0.0, v - 0.55) / 0.45
     ws = 0.3 + 0.7 * v ** 0.7
-    return B / 2 * bf * (mid * wm + bow * (0.3 * wm + 0.7 * wv) + stern * ws)
+    return B / 2 * bf * (mid * wm + bow * (0.15 * wm + 0.85 * wv) * flare + stern * ws)
+
+
+def stem_x(s, z):
+    """Наклон форштевня: низ носа уходит назад, палуба остаётся на s*L."""
+    top = top_z(s)
+    v = max(0.0, min(1.0, z / top))
+    bow = smooth((s - 0.66) / 0.34) if s > 0.66 else 0.0
+    return s * L - 7.0 * bow ** 3 * (1.0 - v)
 
 
 def stations():
@@ -60,10 +69,10 @@ def ring(s):
     pts = []
     for j in range(NZ, -1, -1):
         z = top * j / NZ
-        pts.append((s * L, halfwidth(s, z), z))
+        pts.append((stem_x(s, z), halfwidth(s, z), z))
     for j in range(0, NZ + 1):
         z = top * j / NZ
-        pts.append((s * L, -halfwidth(s, z), z))
+        pts.append((stem_x(s, z), -halfwidth(s, z), z))
     return pts
 
 
@@ -92,6 +101,11 @@ def deck_cells(s_list, zfun, mat, name, parent, select=None):
                 faces_a.append((n, n + 1, n + 2, n + 3))
     a = mesh(name, verts_a, faces_a, mat, parent=parent)
     b = mesh(name + "Panel", verts_b, faces_b, mat, parent=parent) if verts_b else None
+    for ob in (a, b):
+        if ob is not None:
+            sol = ob.modifiers.new("Solid", "SOLIDIFY")
+            sol.thickness = 0.03
+            sol.offset = -1.0
     return a, b
 
 
@@ -113,7 +127,7 @@ def build(scn, opts):
     """opts: panel=(dz, dy)|None, ghost=0..1, path=bool, figure=bool, rope_glow=0..1, ocean=bool, t=float"""
     root = empty("ShipModern", (0, 0, -DRAFT))
     mats = {}
-    mats["hull"] = M.hull_paint(wl=DRAFT)
+    mats["hull"] = M.hull_paint(wl=0.0)
     mats["deck"] = M.deck_paint()
     mats["white"] = M.white_paint()
     mats["steel"] = M.raw_steel()
@@ -125,7 +139,7 @@ def build(scn, opts):
     s_list = stations()
     rings = [ring(s) for s in s_list]
     loft("Hull", rings, mats["hull"], parent=root)
-    ellipsoid("Bulb", (L + 2.3, 0, 4.2), (6.5, 3.0, 3.4), mats["hull"], parent=root)
+    ellipsoid("Bulb", (L - 4.0, 0, 4.2), (6.5, 3.0, 3.4), mats["hull"], parent=root)
 
     # палубы
     uniq = [s for s in s_list if abs(s - (FC_S - 1e-6)) > 1e-7]
@@ -227,8 +241,8 @@ def build(scn, opts):
             for j in range(9):
                 z = zm + 0.05 + (zt_ - 0.05 - zm - 0.05) * j / 8
                 hw = halfwidth(s, z)
-                outer.append((x, side * (hw - 0.03), z))
-                inner.append((x, side * (hw - 0.33), z))
+                outer.append((stem_x(s, z), side * (hw - 0.03), z))
+                inner.append((stem_x(s, z), side * (hw - 0.33), z))
             strip("Frame%+d%.3f" % (side, s), outer, inner, mats["steel"], parent=root)
             fl_a = [(px - 0.1, py, pz) for px, py, pz in inner]
             fl_b = [(px + 0.1, py, pz) for px, py, pz in inner]
@@ -255,7 +269,7 @@ def build(scn, opts):
         lz = top_z(lx / L) - 0.75
         cylinder("LampGlass%d" % i, (lx, ly, lz), 0.11, 0.12, lamp_mat, parent=root, n=20)
         cylinder("LampCage%d" % i, (lx, ly, lz + 0.09), 0.13, 0.06, mats["bitt"], parent=root, n=20)
-        point_light("Lamp%d" % i, (lx, ly, lz - DRAFT - 0.05), 700, (1.0, 0.74, 0.5), 0.12)
+        point_light("Lamp%d" % i, (lx, ly, lz - DRAFT - 0.1), 450, (1.0, 0.74, 0.5), 0.12)
 
     # путь нагрузки (светится только по запросу)
     glow = M.glow()
@@ -283,11 +297,26 @@ def build(scn, opts):
         yaw = math.degrees(math.atan2(0.65, 0.75))
         figure.mannequin("Sailor", (KN_X - 3.6, KN_Y - 2.0, zfc - DRAFT), yaw, M.oilskin())
 
-    # разрез
+    # шпангоуты по всему корпусу — скелет для «призрачного» кадра
+    for k, s in enumerate(uniq[2:-3]):
+        if k % 2 or FC_S - 1e-9 <= s <= 0.985:
+            continue
+        x = s * L
+        zd_ = deck_z(s)
+        for side in (1, -1):
+            outer, inner = [], []
+            for j in range(13):
+                z = 0.4 + (zd_ - 0.4 - 0.4) * j / 12
+                hw = halfwidth(s, z)
+                outer.append((stem_x(s, z), side * (hw - 0.03), z))
+                inner.append((stem_x(s, z), side * (hw - 0.4), z))
+            strip("HullFrame%+d%.3f" % (side, s), outer, inner, mats["steel"], parent=root)
+
+    # разрез: плита уходит вверх и за борт (от камеры), с наклоном
     if panel is not None and opts.get("panel"):
         dz, dy = opts["panel"]
         panel.location = (0, dy, dz)
-        panel.rotation_euler = (math.radians(-6) * (dz / 2.2), 0, 0)
+        panel.rotation_euler = (math.radians(9) * (dz / 3.2), 0, 0)
 
     M.set_ghost(ghost_mats, opts.get("ghost", 0.0))
 

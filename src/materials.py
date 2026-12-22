@@ -93,16 +93,16 @@ def _ghostify(m, nt, shader, out, edge=(0.55, 0.8, 1.0, 1)):
     tr = nt.nodes.new("ShaderNodeBsdfTransparent")
     em = nt.nodes.new("ShaderNodeEmission")
     em.inputs["Color"].default_value = edge
-    em.inputs["Strength"].default_value = 0.9
+    em.inputs["Strength"].default_value = 1.6
     lw = nt.nodes.new("ShaderNodeLayerWeight")
-    lw.inputs["Blend"].default_value = 0.2
+    lw.inputs["Blend"].default_value = 0.35
     edge_mix = nt.nodes.new("ShaderNodeMixShader")
     nt.links.new(lw.outputs["Facing"], edge_mix.inputs[0])
     nt.links.new(tr.outputs[0], edge_mix.inputs[1])
     nt.links.new(em.outputs[0], edge_mix.inputs[2])
     # ещё одна прозрачность поверх, чтобы призрак был лёгким
     thin = nt.nodes.new("ShaderNodeMixShader")
-    thin.inputs[0].default_value = 0.6
+    thin.inputs[0].default_value = 0.3
     nt.links.new(tr.outputs[0], thin.inputs[1])
     nt.links.new(edge_mix.outputs[0], thin.inputs[2])
     final = nt.nodes.new("ShaderNodeMixShader")
@@ -192,10 +192,14 @@ def hull_paint(name="HullPaint", top="#101d33", boot="#d8d4c8", bottom="#7a2b22"
     col = _mix_color(nt, band, _rgb(top), _rgb(boot))
     col = _mix_color(nt, below, col, _rgb(bottom))
     tc = nt.nodes.new("ShaderNodeTexCoord")
-    streak = _noise(nt, 0.9, 5, 0.6, tc.outputs["Object"])
-    sr = _ramp(nt, [(0.5, (0, 0, 0, 1)), (0.72, (1, 1, 1, 1))])
+    # потёки ржавчины — вытянуты по вертикали, едва заметны
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (6.0, 6.0, 0.35)
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+    streak = _noise(nt, 0.8, 4, 0.55, mp.outputs[0])
+    sr = _ramp(nt, [(0.6, (0, 0, 0, 1)), (0.8, (0.45, 0.45, 0.45, 1))])
     nt.links.new(streak, sr.inputs[0])
-    col = _mix_color(nt, sr.outputs[0], col, _rgb("#4a3a2c"))
+    col = _mix_color(nt, sr.outputs[0], col, _rgb("#5a4536"))
     nt.links.new(col, bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = 0.42
     bsdf.inputs["Specular IOR Level"].default_value = 0.5
