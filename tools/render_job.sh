@@ -4,7 +4,7 @@ set -euo pipefail
 JOB="$1"; OUT="${2:-out}"
 SAMPLES="${SAMPLES:-96}"; MSAMPLES="${MSAMPLES:-24}"
 RES="${RES:-1080x1920}"; MRES="${MRES:-540x960}"
-BLENDER="${BLENDER:-$HOME/blender/blender}"
+BLENDER="${BLENDER:-$HOME/blender/blender} --python-exit-code 1"
 mkdir -p "$OUT"
 case "$JOB" in
   S*) "$BLENDER" -b -noaudio -P src/render.py -- --shot "$JOB" --out "$OUT/$JOB.png" --samples "$SAMPLES" --res "$RES" ;;

@@ -283,13 +283,26 @@ def world(scn, sun_elev=13.0, sun_rot=205.0, sun_int=0.3, dust=4.0, fog=0.0012, 
     sky.ozone_density = 1.0
     nt.links.new(sky.outputs["Color"], bg.inputs["Color"])
     bg.inputs["Strength"].default_value = 1.0
-    if fog > 0:
-        vol = nt.nodes.new("ShaderNodeVolumePrincipled")
-        vol.inputs["Density"].default_value = fog
-        vol.inputs["Anisotropy"].default_value = 0.35
-        vol.inputs["Color"].default_value = (*fog_color, 1)
-        nt.links.new(vol.outputs["Volume"], nt.nodes["World Output"].inputs["Volume"])
     return w
+
+
+def haze(center, size, height, density=0.0010, color=(0.72, 0.76, 0.8), anisotropy=0.4):
+    """Дымка — ограниченный объём (коробка), а не объём мира: объём мира в Cycles
+    съедает всё небо, потому что фон лежит на бесконечности."""
+    m = bpy.data.materials.new("Haze")
+    m.use_nodes = True
+    nt = m.node_tree
+    for n in list(nt.nodes):
+        if n.type != "OUTPUT_MATERIAL":
+            nt.nodes.remove(n)
+    vol = nt.nodes.new("ShaderNodeVolumePrincipled")
+    vol.inputs["Density"].default_value = density
+    vol.inputs["Anisotropy"].default_value = anisotropy
+    vol.inputs["Color"].default_value = (*color, 1)
+    nt.links.new(vol.outputs["Volume"], nt.nodes["Material Output"].inputs["Volume"])
+    ob = box("Haze", (center[0], center[1], center[2] + height / 2 - 40), (size, size, height), m)
+    ob.visible_shadow = False
+    return ob
 
 
 def ocean(mat, center, t=3.0, size=120.0, repeat=8, res=7, scale=1.0, chop=1.3, wind=16.0, seabed_mat=None):
@@ -303,9 +316,9 @@ def ocean(mat, center, t=3.0, size=120.0, repeat=8, res=7, scale=1.0, chop=1.3, 
     mod.geometry_mode = "GENERATE"
     mod.resolution = res
     mod.viewport_resolution = 4
-    mod.spatial_size = size
-    mod.repeat_x = repeat
-    mod.repeat_y = repeat
+    mod.spatial_size = int(size)
+    mod.repeat_x = int(repeat)
+    mod.repeat_y = int(repeat)
     mod.wave_scale = scale
     mod.choppiness = chop
     mod.wind_velocity = wind

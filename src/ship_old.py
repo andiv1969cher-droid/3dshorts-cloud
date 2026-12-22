@@ -198,8 +198,9 @@ def build(scn, opts):
     M.set_ghost(ghost_mats, opts.get("ghost", 0.0))
 
     if opts.get("ocean", True):
-        from common import ocean
+        from common import haze, ocean
         ocean(M.water("WaterCalm", deep="#0d2c2e"), (23, 0, 0), t=opts.get("t", 3.0), size=80, repeat=8,
               scale=0.4, chop=0.8, wind=7.0, seabed_mat=M.seabed())
+        haze((23, 0, 0), 1600, 300, density=0.0014, color=(0.8, 0.78, 0.72))
 
     return {"root": root, "ghost_mats": ghost_mats, "zd": zd - DRAFT}

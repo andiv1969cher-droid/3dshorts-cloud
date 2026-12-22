@@ -84,29 +84,30 @@ def _bump(nt, height, strength=0.3, distance=0.02):
     return b.outputs["Normal"]
 
 
-def _ghostify(m, nt, bsdf, out, edge=(0.55, 0.8, 1.0, 1)):
-    """Подмешивает прозрачность с подсветкой граней; управляется узлом ghost."""
+def _ghostify(m, nt, shader, out, edge=(0.55, 0.8, 1.0, 1)):
+    """Подмешивает прозрачность с подсветкой граней; управляется узлом ghost.
+    `shader` — выходной сокет обычного шейдера поверхности."""
     g = nt.nodes.new("ShaderNodeValue")
     g.name = "ghost"
     g.outputs[0].default_value = 0.0
     tr = nt.nodes.new("ShaderNodeBsdfTransparent")
     em = nt.nodes.new("ShaderNodeEmission")
     em.inputs["Color"].default_value = edge
-    em.inputs["Strength"].default_value = 2.5
+    em.inputs["Strength"].default_value = 0.9
     lw = nt.nodes.new("ShaderNodeLayerWeight")
-    lw.inputs["Blend"].default_value = 0.75
+    lw.inputs["Blend"].default_value = 0.2
     edge_mix = nt.nodes.new("ShaderNodeMixShader")
     nt.links.new(lw.outputs["Facing"], edge_mix.inputs[0])
     nt.links.new(tr.outputs[0], edge_mix.inputs[1])
     nt.links.new(em.outputs[0], edge_mix.inputs[2])
     # ещё одна прозрачность поверх, чтобы призрак был лёгким
     thin = nt.nodes.new("ShaderNodeMixShader")
-    thin.inputs[0].default_value = 0.35
+    thin.inputs[0].default_value = 0.6
     nt.links.new(tr.outputs[0], thin.inputs[1])
     nt.links.new(edge_mix.outputs[0], thin.inputs[2])
     final = nt.nodes.new("ShaderNodeMixShader")
     nt.links.new(g.outputs[0], final.inputs[0])
-    nt.links.new(bsdf.outputs[0], final.inputs[1])
+    nt.links.new(shader, final.inputs[1])
     nt.links.new(thin.outputs[0], final.inputs[2])
     nt.links.new(final.outputs[0], out.inputs["Surface"])
     try:
@@ -146,7 +147,7 @@ def deck_paint(name="DeckPaint", base="#2f4a44", worn="#56655f", puddles=True):
     nt.links.new(col, bsdf.inputs["Base Color"])
     nt.links.new(rough_out, bsdf.inputs["Roughness"])
     nt.links.new(_bump(nt, grain, 0.08, 0.01), bsdf.inputs["Normal"])
-    return _ghostify(m, nt, bsdf, out)
+    return _ghostify(m, nt, bsdf.outputs[0], out)
 
 
 def raw_steel(name="RawSteel", base="#6c6e70", rust="#5b3a24"):
@@ -199,7 +200,17 @@ def hull_paint(name="HullPaint", top="#101d33", boot="#d8d4c8", bottom="#7a2b22"
     bsdf.inputs["Roughness"].default_value = 0.42
     bsdf.inputs["Specular IOR Level"].default_value = 0.5
     nt.links.new(_bump(nt, _noise(nt, 12, 4, 0.6, tc.outputs["Object"]), 0.05, 0.01), bsdf.inputs["Normal"])
-    return _ghostify(m, nt, bsdf, out)
+    # изнутри борт — голый грунтованный металл, не наружная окраска
+    inner = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    inner.inputs["Base Color"].default_value = _rgb("#5f6265")
+    inner.inputs["Roughness"].default_value = 0.62
+    inner.inputs["Metallic"].default_value = 0.3
+    nt.links.new(_bump(nt, _noise(nt, 20, 5, 0.7, tc.outputs["Object"]), 0.12, 0.01), inner.inputs["Normal"])
+    side = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(geo.outputs["Backfacing"], side.inputs[0])
+    nt.links.new(bsdf.outputs[0], side.inputs[1])
+    nt.links.new(inner.outputs[0], side.inputs[2])
+    return _ghostify(m, nt, side.outputs[0], out)
 
 
 def white_paint(name="WhitePaint"):
@@ -210,7 +221,7 @@ def white_paint(name="WhitePaint"):
     nt.links.new(grime, r.inputs[0])
     nt.links.new(r.outputs[0], bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = 0.4
-    return _ghostify(m, nt, bsdf, out)
+    return _ghostify(m, nt, bsdf.outputs[0], out)
 
 
 def dark_glass(name="DarkGlass"):
@@ -326,7 +337,7 @@ def deck_planks(name="DeckPlanks", light="#9a8564", dark="#5e4a30", plank_len=4.
     nt.links.new(br.outputs["Color"], mixed.inputs[7])
     nt.links.new(mixed.outputs[2], bsdf.inputs["Base Color"])
     nt.links.new(_bump(nt, br.outputs["Fac"], 0.5, 0.01), bsdf.inputs["Normal"])
-    return _ghostify(m, nt, bsdf, out, edge=(1.0, 0.8, 0.5, 1))
+    return _ghostify(m, nt, bsdf.outputs[0], out, edge=(1.0, 0.8, 0.5, 1))
 
 
 def hull_wood(name="HullWood", light="#3b2a1a", dark="#1d140c"):
@@ -357,7 +368,7 @@ def hull_wood(name="HullWood", light="#3b2a1a", dark="#1d140c"):
     nt.links.new(br.outputs["Color"], mixed.inputs[7])
     nt.links.new(mixed.outputs[2], bsdf.inputs["Base Color"])
     nt.links.new(_bump(nt, br.outputs["Fac"], 0.6, 0.015), bsdf.inputs["Normal"])
-    return _ghostify(m, nt, bsdf, out, edge=(1.0, 0.8, 0.5, 1))
+    return _ghostify(m, nt, bsdf.outputs[0], out, edge=(1.0, 0.8, 0.5, 1))
 
 
 def oak(name="Oak", light="#6b4f31", dark="#3a2715"):

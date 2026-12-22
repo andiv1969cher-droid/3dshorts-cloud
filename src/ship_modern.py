@@ -255,7 +255,7 @@ def build(scn, opts):
         lz = top_z(lx / L) - 0.75
         cylinder("LampGlass%d" % i, (lx, ly, lz), 0.11, 0.12, lamp_mat, parent=root, n=20)
         cylinder("LampCage%d" % i, (lx, ly, lz + 0.09), 0.13, 0.06, mats["bitt"], parent=root, n=20)
-        lt = point_light("Lamp%d" % i, (lx, ly, lz - DRAFT - 0.05), 320, (1.0, 0.74, 0.5), 0.12)
+        point_light("Lamp%d" % i, (lx, ly, lz - DRAFT - 0.05), 700, (1.0, 0.74, 0.5), 0.12)
 
     # путь нагрузки (светится только по запросу)
     glow = M.glow()
@@ -292,7 +292,8 @@ def build(scn, opts):
     M.set_ghost(ghost_mats, opts.get("ghost", 0.0))
 
     if opts.get("ocean", True):
-        from common import ocean
+        from common import haze, ocean
         ocean(M.water(), (90, 0, 0), t=opts.get("t", 3.0), seabed_mat=M.seabed())
+        haze((90, 0, 0), 2600, 420, density=0.0011)
 
     return {"root": root, "panel": panel, "ghost_mats": ghost_mats, "rope_mat": mats["rope"], "zfc": zfc - DRAFT}
