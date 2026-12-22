@@ -5,6 +5,9 @@ on:
       file:
         description: "видео в razbor/"
         default: "astra.mp4"
+      times:
+        description: "секунды кадров через запятую (пусто — только листы)"
+        default: ""
 jobs:
   sheets:
     runs-on: ubuntu-latest
@@ -25,7 +28,10 @@ jobs:
           ffmpeg -loglevel error -y -i "$F" -vf "fps=1,scale=480:-2,drawtext=text='%{pts\:hms}':x=8:y=8:fontsize=26:fontcolor=yellow:box=1:boxcolor=black@0.6,tile=6x5" out/sec_%02d.jpg
           # лист смен планов 6×6
           ffmpeg -loglevel error -y -i "$F" -vf "select='gt(scene,0.25)',scale=480:-2,drawtext=text='%{pts\:hms}':x=8:y=8:fontsize=26:fontcolor=yellow:box=1:boxcolor=black@0.6,tile=6x6" -vsync vfr out/cuts_%02d.jpg || true
-          ls -la out | head -40
+          for T in $(echo "${{ inputs.times }}" | tr ',' ' '); do
+            ffmpeg -loglevel error -y -ss "$T" -i "$F" -frames:v 1 -q:v 2 "out/t_${T}.jpg"
+          done
+          ls -la out | head -60
       - uses: actions/upload-artifact@v4
         with:
           name: razbor-${{ inputs.file }}
