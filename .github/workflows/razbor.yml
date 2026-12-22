@@ -1,0 +1,32 @@
+name: razbor
+on:
+  workflow_dispatch:
+    inputs:
+      file:
+        description: "видео в razbor/"
+        default: "astra.mp4"
+jobs:
+  sheets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: sheets
+        run: |
+          F=razbor/${{ inputs.file }}
+          mkdir -p out
+          ffprobe -v error -show_entries format=duration:stream=width,height,r_frame_rate -of default=nw=1 "$F" | tee out/info.txt
+          # смены плана: кадр на каждую смену, с временем
+          ffmpeg -loglevel error -y -i "$F" -vf "select='gt(scene,0.25)',showinfo,scale=640:-2" -vsync vfr out/cut_%03d.png 2> out/cuts_showinfo.txt || true
+          grep -o "pts_time:[0-9.]*" out/cuts_showinfo.txt | cut -d: -f2 > out/cuts_times.txt || true
+          wc -l out/cuts_times.txt
+          # лист по секундам: 1 кадр/с, 6×5 на лист, время в углу
+          ffmpeg -loglevel error -y -i "$F" -vf "fps=1,scale=480:-2,drawtext=text='%{pts\:hms}':x=8:y=8:fontsize=26:fontcolor=yellow:box=1:boxcolor=black@0.6,tile=6x5" out/sec_%02d.jpg
+          # лист смен планов 6×6
+          ffmpeg -loglevel error -y -i "$F" -vf "select='gt(scene,0.25)',scale=480:-2,drawtext=text='%{pts\:hms}':x=8:y=8:fontsize=26:fontcolor=yellow:box=1:boxcolor=black@0.6,tile=6x6" -vsync vfr out/cuts_%02d.jpg || true
+          ls -la out | head -40
+      - uses: actions/upload-artifact@v4
+        with:
+          name: razbor-${{ inputs.file }}
+          path: out
