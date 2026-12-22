@@ -60,10 +60,9 @@ REGIONS = ["КИЕВСКАЯ", "ЖИТОМИРСКАЯ", "ПОЛТАВСКАЯ",
 
 # карта: долгота/широта → холст; карта уходит за правый и нижний край
 LON0, LON1, LAT0, LAT1 = 22.0, 40.4, 44.3, 52.5
-MX0, MY0, MX1 = int(700 * S), int(420 * S), BW + int(120 * S)
-KX = (MX1 - MX0) / (LON1 - LON0)
+KX = 53 * S                  # px на градус долготы; Киев встаёт в правый нижний квадрант под рядом плиток
 KY = KX / 0.64
-MY1 = MY0 + (LAT1 - LAT0) * KY
+MX0, MY1 = int(495 * S), int(1145 * S)
 
 
 def proj(lon, lat):
@@ -134,7 +133,7 @@ def draw_map(img, t):
     d = ImageDraw.Draw(lay)
     dx = int(-12 * S * t / DUR)
     for pts in POLYS:
-        d.line([(x + dx, y) for x, y in pts] + [(pts[0][0] + dx, pts[0][1])], fill=(120, 122, 130, int(160 * a)), width=max(1, int(1.5 * Z)))
+        d.line([(x + dx, y) for x, y in pts] + [(pts[0][0] + dx, pts[0][1])], fill=(130, 132, 140, int(190 * a)), width=max(1, int(1.5 * Z)))
     for pts in HOT:
         d.line([(x + dx, y) for x, y in pts] + [(pts[0][0] + dx, pts[0][1])], fill=(225, 225, 230, int(235 * a)), width=int(2.4 * Z))
     for i, (nm, lon, lat) in enumerate(PINS):
@@ -173,7 +172,7 @@ def draw_map(img, t):
             d.polygon([(x - 2 * S, y - 40 * S), (x + 12 * S, y - 28 * S), (x - 12 * S, y - 24 * S)], fill=(*RED, 230))
             txt = "ЛИКВИДАЦИЯ 4 ЧЕЛОВЕК В КИЕВЕ"
             tw = d.textlength(txt, font=F_PIN)
-            px, py = x - tw - 56 * S, y + 26 * S
+            px, py = x + 40 * S, y + 30 * S
             d.rectangle((px, py, px + tw + 16 * S, py + 26 * S), fill=(236, 232, 226, 235))
             d.text((px + 8 * S, py + 5 * S), txt, font=F_PIN, fill=(20, 20, 24, 255))
     img.alpha_composite(lay)
@@ -244,7 +243,7 @@ def draw_emblem(img, d, t):
         return
     k = ease((t - t0) / 0.5)
     b = bounce((t - t0) / 0.5)
-    x, y = int(70 * S), int(240 * S)
+    x, y = int(70 * S), int(212 * S)
     w, h = EMBLEM.size
     sc = 0.6 + 0.4 * b
     em = EMBLEM.resize((max(1, int(w * sc)), max(1, int(h * sc))), Image.LANCZOS).convert("RGBA")
@@ -271,10 +270,10 @@ def frame(i):
     d = ImageDraw.Draw(img)
     draw_title(d, t)
     draw_emblem(img, d, t)
-    xs = [(335, 240, 220, 200, 2.3), (610, 275, 160, 155, 2.7), (815, 275, 165, 155, 3.1), (1030, 275, 160, 155, 3.5)]
+    xs = [(335, 212, 220, 200, 2.3), (610, 247, 160, 155, 2.7), (815, 247, 165, 155, 3.1), (1030, 247, 160, 155, 3.5)]
     for p, (x, y, w, h, t0) in zip(PERSONS, xs):
         tile(img, d, t, p, int(x * S), int(y * S), int(w * S), int(h * S), t0)
-    d.text((BW - int(60 * S), int(40 * S)), "МАТРИЦА ВЛАСТИ", font=F_ROLE, fill=(*INK, 200), anchor="ra")
+    d.text((BW - int(60 * S), BH - int(28 * S)), "МАТРИЦА ВЛАСТИ", font=F_ROLE, fill=(*INK, 200), anchor="rd")
     # камера: медленный наезд, в конце — к главной персоне
     z = 1.0 + 0.06 * (t / DUR)
     cx, cy = BW / 2, BH / 2
@@ -282,7 +281,7 @@ def frame(i):
         kk = ease((t - 10.2) / 1.8)
         z += 0.12 * kk
         cx += ((445 * S) - BW / 2) * kk * 0.7
-        cy += ((380 * S) - BH / 2) * kk * 0.7
+        cy += ((350 * S) - BH / 2) * kk * 0.7
     cw, ch = BW / z, BH / z
     x0 = min(max(cx - cw / 2, 0), BW - cw); y0 = min(max(cy - ch / 2, 0), BH - ch)
     out = img.crop((int(x0), int(y0), int(x0 + cw), int(y0 + ch))).resize((W, H), Image.LANCZOS).convert("RGB")
