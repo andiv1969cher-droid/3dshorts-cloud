@@ -73,12 +73,21 @@ def load_map():
     p = os.path.join(HERE, "ukr_adm1.geojson")
     if not os.path.exists(p):
         return [], []
-    g = json.load(open(p))
+    try:
+        g = json.load(open(p))
+    except Exception as e:
+        print("карта не прочиталась:", e)
+        return [], []
     polys, hot = [], []
-    want = ("kyiv", "zhytomyr", "poltava", "cherkas", "sumy", "chernihiv")
+    want = ("kyiv", "kiev", "zhytomyr", "poltava", "cherkas", "sumy", "chernihiv")
     for f in g["features"]:
-        nm = (f["properties"].get("shapeName") or f["properties"].get("name") or "").lower()
+        pr = f["properties"]
+        if pr.get("adm0_a3") and pr.get("adm0_a3") != "UKR":
+            continue
+        nm = (pr.get("shapeName") or pr.get("name_en") or pr.get("name") or "").lower()
         geom = f["geometry"]
+        if not geom:
+            continue
         rings = geom["coordinates"] if geom["type"] == "Polygon" else [r for pg in geom["coordinates"] for r in pg]
         for r in rings:
             pts = [proj(x, y) for x, y in r[::2]]

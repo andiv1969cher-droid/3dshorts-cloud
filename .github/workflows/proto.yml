@@ -16,8 +16,12 @@ jobs:
       - name: map data
         continue-on-error: true
         run: |
-          curl -fsSL -o proto/${{ inputs.slug }}/ukr_adm1.geojson "https://raw.githubusercontent.com/wmgeolab/geoBoundaries/main/releaseData/gbOpen/UKR/ADM1/geoBoundaries-UKR-ADM1.geojson"
-          ls -la proto/${{ inputs.slug }}/ukr_adm1.geojson
+          D=proto/${{ inputs.slug }}/ukr_adm1.geojson
+          U=$(curl -fsSL "https://www.geoboundaries.org/api/current/gbOpen/UKR/ADM1/" | python3 -c 'import json,sys; print(json.load(sys.stdin)["gjDownloadURL"])' || true)
+          echo "url=$U"
+          [ -n "$U" ] && curl -fsSL -o "$D" "$U" || true
+          python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$D" 2>/dev/null || curl -fsSL -o "$D" "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_1_states_provinces.geojson" || true
+          ls -la "$D" || true
       - name: render
         run: |
           S=proto/${{ inputs.slug }}
