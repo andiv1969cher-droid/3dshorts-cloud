@@ -62,8 +62,12 @@ jobs:
           MSAMPLES: ${{ inputs.msamples }}
         run: |
           t0=$(date +%s)
-          bash tools/render_job.sh "${{ matrix.job }}" out 2>&1 | grep -v -E '^(Fra:|Saved:|Time:)' | tail -n 80
-          echo "wall=$(( $(date +%s) - t0 ))s" | tee out/${{ matrix.job }}.time.txt
+          rc=0
+          bash tools/render_job.sh "${{ matrix.job }}" out > render.log 2>&1 || rc=$?
+          grep -v -E '^(Fra:|Saved:|Time:)' render.log | tail -n 120
+          n=$(ls out/*.png 2>/dev/null | wc -l)
+          echo "wall=$(( $(date +%s) - t0 ))s frames=$n rc=$rc" | tee out/${{ matrix.job }}.time.txt
+          if [ "$rc" -ne 0 ] || [ "$n" -eq 0 ]; then echo "::error::рендер не дал кадров (rc=$rc)"; exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: frames-${{ matrix.job }}

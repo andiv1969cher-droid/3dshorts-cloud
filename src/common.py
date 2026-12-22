@@ -219,7 +219,6 @@ def tube(name, points, radius, mat, parent=None, res=6, smooth=False):
     cu.bevel_resolution = res
     cu.resolution_u = 8
     cu.use_fill_caps = True
-    cu.use_uv_as_generated = True
     ob = bpy.data.objects.new(name, cu)
     link(ob)
     cu.materials.append(mat)

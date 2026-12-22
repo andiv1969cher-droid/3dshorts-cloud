@@ -254,7 +254,7 @@ def rope(name, length_m, color="#cfc8b4", dark="#7d7461", pitch=0.11, wet=True):
     m, nt, bsdf, out = _new(name)
     tc = nt.nodes.new("ShaderNodeTexCoord")
     sep = nt.nodes.new("ShaderNodeSeparateXYZ")
-    nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+    nt.links.new(tc.outputs["UV"], sep.inputs[0])
     along = _math(nt, "MULTIPLY", sep.outputs["X"], length_m / pitch)
     phase = _math(nt, "ADD", along, sep.outputs["Y"])
     frac = _math(nt, "FRACT", _math(nt, "MULTIPLY", phase, 3.0))
