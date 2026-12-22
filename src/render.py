@@ -30,12 +30,20 @@ def build(ship, opts):
     scn = common.reset()
     if ship == "modern":
         import ship_modern
-        common.world(scn, sun_elev=13, sun_rot=205, sun_int=0.3, dust=4.0, fog=0.0012)
+        w = dict(sun_elev=13, sun_rot=205, sun_int=0.3, dust=4.0)
+        w.update(opts.get("world", {}))
+        common.world(scn, **w)
         info = ship_modern.build(scn, opts)
     else:
         import ship_old
-        common.world(scn, sun_elev=11, sun_rot=160, sun_int=0.45, dust=2.5, fog=0.0008, fog_color=(0.8, 0.78, 0.72))
+        w = dict(sun_elev=11, sun_rot=160, sun_int=0.45, dust=2.5)
+        w.update(opts.get("world", {}))
+        common.world(scn, **w)
         info = ship_old.build(scn, opts)
+    if opts.get("key"):
+        common.key_sun(**opts["key"])
+    if opts.get("post"):
+        common.cinematic_post(scn, **(opts["post"] if isinstance(opts["post"], dict) else {}))
     return scn, info
 
 

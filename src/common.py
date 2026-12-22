@@ -264,7 +264,7 @@ def point_light(name, loc, energy, color=(1, 1, 1), size=0.3):
     return link(ob)
 
 
-def world(scn, sun_elev=13.0, sun_rot=205.0, sun_int=0.3, dust=4.0, fog=0.0012, fog_color=(0.72, 0.76, 0.8)):
+def world(scn, sun_elev=13.0, sun_rot=205.0, sun_int=0.3, dust=4.0, sun_disc=True, fog=0.0, fog_color=None):
     w = bpy.data.worlds.new("World")
     scn.world = w
     w.use_nodes = True
@@ -272,7 +272,7 @@ def world(scn, sun_elev=13.0, sun_rot=205.0, sun_int=0.3, dust=4.0, fog=0.0012, 
     bg = nt.nodes["Background"]
     sky = nt.nodes.new("ShaderNodeTexSky")
     sky.sky_type = "NISHITA"
-    sky.sun_disc = True
+    sky.sun_disc = sun_disc
     sky.sun_size = math.radians(1.2)
     sky.sun_intensity = sun_int
     sky.sun_elevation = math.radians(sun_elev)
@@ -334,3 +334,68 @@ def ocean(mat, center, t=3.0, size=120.0, repeat=8, res=7, scale=1.0, chop=1.3, 
     if seabed_mat is not None:
         bed = box("Seabed", (center[0], center[1], -28), (4000, 4000, 1), seabed_mat)
     return ob
+
+
+def key_sun(azimuth_deg, elevation_deg, strength=3.0, color=(1.0, 0.78, 0.55), angle_deg=1.0):
+    """Ключевой солнечный свет: азимут — откуда светит (в плоскости xy), высота над горизонтом."""
+    ld = bpy.data.lights.new("KeySun", "SUN")
+    ld.energy = strength
+    ld.color = color
+    ld.angle = math.radians(angle_deg)
+    ob = bpy.data.objects.new("KeySun", ld)
+    link(ob)
+    az, el = math.radians(azimuth_deg), math.radians(elevation_deg)
+    d = Vector((-math.cos(el) * math.cos(az), -math.cos(el) * math.sin(az), -math.sin(el)))
+    ob.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+    return ob
+
+
+def cinematic_post(scn, glare=0.35, vignette=0.45, grain=0.06, warm=0.04):
+    """Композитинг: блум на бликах, виньетка, зерно, тёплые света / холодные тени."""
+    scn.use_nodes = True
+    nt = scn.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    rl = nt.nodes.new("CompositorNodeRLayers")
+    comp = nt.nodes.new("CompositorNodeComposite")
+    gl = nt.nodes.new("CompositorNodeGlare")
+    gl.glare_type = "FOG_GLOW"
+    gl.quality = "MEDIUM"
+    gl.threshold = 1.0
+    gl.size = 7
+    gl.mix = -1.0 + 2.0 * glare
+    nt.links.new(rl.outputs["Image"], gl.inputs["Image"])
+    cb = nt.nodes.new("CompositorNodeColorBalance")
+    cb.correction_method = "LIFT_GAMMA_GAIN"
+    cb.lift = (1.0 - warm * 0.5, 1.0, 1.0 + warm * 0.8)
+    cb.gamma = (1.0, 1.0, 1.0)
+    cb.gain = (1.0 + warm, 1.0 + warm * 0.3, 1.0 - warm)
+    nt.links.new(gl.outputs["Image"], cb.inputs["Image"])
+    # виньетка
+    mask = nt.nodes.new("CompositorNodeEllipseMask")
+    mask.width = 1.15
+    mask.height = 1.15
+    blur = nt.nodes.new("CompositorNodeBlur")
+    blur.filter_type = "FAST_GAUSS"
+    blur.size_x = 420
+    blur.size_y = 420
+    blur.use_relative = False
+    nt.links.new(mask.outputs["Mask"], blur.inputs["Image"])
+    vig = nt.nodes.new("CompositorNodeMixRGB")
+    vig.blend_type = "MULTIPLY"
+    vig.inputs[0].default_value = vignette
+    nt.links.new(cb.outputs["Image"], vig.inputs[1])
+    nt.links.new(blur.outputs["Image"], vig.inputs[2])
+    # зерно
+    tex = bpy.data.textures.new("Grain", "NOISE")
+    tn = nt.nodes.new("CompositorNodeTexture")
+    tn.texture = tex
+    gr = nt.nodes.new("CompositorNodeMixRGB")
+    gr.blend_type = "OVERLAY"
+    gr.inputs[0].default_value = grain
+    nt.links.new(vig.outputs["Image"], gr.inputs[1])
+    nt.links.new(tn.outputs["Color"], gr.inputs[2])
+    disp = nt.nodes.new("CompositorNodeLensdist")
+    disp.inputs["Dispersion"].default_value = 0.012
+    nt.links.new(gr.outputs["Image"], disp.inputs["Image"])
+    nt.links.new(disp.outputs["Image"], comp.inputs["Image"])

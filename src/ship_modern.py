@@ -123,10 +123,11 @@ def build(scn, opts):
     root = empty("ShipModern", (0, 0, -DRAFT))
     mats = {}
     mats["hull"] = M.hull_paint(wl=0.0)
-    mats["deck"] = M.deck_paint()
+    hero = bool(opts.get("hero", False))
+    mats["deck"] = M.deck_paint_hero() if hero else M.deck_paint()
     mats["white"] = M.white_paint()
     mats["steel"] = M.raw_steel()
-    mats["bitt"] = M.bitt_paint()
+    mats["bitt"] = M.bitt_paint_hero() if hero else M.bitt_paint()
     mats["glass"] = M.dark_glass()
     mats["hatch"] = M.deck_paint("HatchPaint", base="#5a2f24", worn="#7f5340", puddles=False)
     ghost_mats = [mats["hull"], mats["deck"], mats["white"], mats["hatch"]]
@@ -213,12 +214,12 @@ def build(scn, opts):
     layer = 2 * ROPE_R * 1.08
     eight = ropes.figure_eight(cA, cB, R, z0 + layer, layer, 3, final_arc=90)
     zt = eight[-1][2]
-    hands = (KN_X - 3.05, KN_Y - 1.52, zfc + 1.03)
-    tail = [(KN_X - 1.35, KN_Y - 0.45, zt + 0.12), (KN_X - 2.1, KN_Y - 0.95, zfc + 0.95), hands,
-            (KN_X - 3.25, KN_Y - 1.75, zfc + 0.55), (KN_X - 3.55, KN_Y - 2.45, zfc + ROPE_R + 0.01)]
+    hands = (KN_X - 2.28, KN_Y - 1.11, zfc + 1.03)
+    tail = [(KN_X - 1.3, KN_Y - 0.5, zt + 0.1), (KN_X - 1.75, KN_Y - 0.8, zfc + 0.98), hands,
+            (KN_X - 2.9, KN_Y - 1.7, zfc + 0.5), (KN_X - 3.4, KN_Y - 2.4, zfc + ROPE_R + 0.01)]
     coil = ropes.flemish_coil((KN_X - 3.75, KN_Y - 2.95), zfc + ROPE_R, 0.55, 2 * ROPE_R * 1.05, 2.6, start_angle=60)
     path = ropes.resample(lead + eight + tail + coil, 0.05)
-    mats["rope"] = M.rope("Mooring", ropes.length(path))
+    mats["rope"] = M.rope_hero("Mooring", ropes.length(path)) if hero else M.rope("Mooring", ropes.length(path))
     tube("Mooring", path, ROPE_R, mats["rope"], parent=root, res=7)
     M.set_glow([mats["rope"]], opts.get("rope_glow", 0.0))
 
@@ -286,11 +287,45 @@ def build(scn, opts):
         o.hide_render = not opts.get("path", False)
         o.hide_viewport = o.hide_render
 
+    # оснастка бака: брашпиль, якорная цепь, трубопровод, рымы, спасательный круг
+    if hero:
+        chain = M.chain_steel()
+        wl_x = KN_X - 6.0
+        box("WindlassBase", (wl_x, 0, zfc + 0.3), (2.6, 3.6, 0.6), mats["bitt"], parent=root)
+        box("WindlassMotor", (wl_x - 0.3, 0, zfc + 1.25), (1.6, 1.4, 1.3), mats["bitt"], parent=root)
+        for side in (1, -1):
+            cylinder("Gypsy%+d" % side, (wl_x, side * 1.25, zfc + 1.15), 0.55, 0.5, mats["steel"], parent=root, rot=(math.radians(90), 0, 0))
+            # цепь от брашпиля к клюзу у форштевня
+            x0, y0 = wl_x + 0.6, side * 1.25
+            x1, y1 = 175.5, side * 0.9
+            n = 36
+            for k in range(n):
+                t = k / (n - 1)
+                cx, cy = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+                rot = (0, 0, 0) if k % 2 == 0 else (math.radians(90), 0, 0)
+                torus("Chain%+d%02d" % (side, k), (cx, cy, zfc + 0.11), 0.15, 0.032, chain, parent=root,
+                      rot=(rot[0], 0, math.atan2(y1 - y0, x1 - x0)) if k % 2 else (0, 0, math.atan2(y1 - y0, x1 - x0)), n=20, m=10)
+        # трубопровод вдоль фальшборта правого борта
+        for xs in (156.0, 160.0, 164.0, 168.0):
+            w = halfwidth(xs / L, zfc + 0.5) - 0.35
+            box("PipeBr%.0f" % xs, (xs, w + 0.1, zfc + 0.5), (0.12, 0.3, 0.08), mats["bitt"], parent=root)
+        pts = [(155.5, halfwidth(155.5 / L, zfc + 0.5) - 0.35, zfc + 0.5), (169.5, halfwidth(169.5 / L, zfc + 0.5) - 0.35, zfc + 0.5)]
+        tube("Pipe", pts, 0.09, mats["white"], parent=root, res=6)
+        # рымы на палубе
+        for (rx, ry) in ((KN_X + 2.6, KN_Y - 1.4), (KN_X - 1.2, KN_Y + 1.9), (KN_X + 1.0, KN_Y - 3.0)):
+            box("PadBase%.1f" % rx, (rx, ry, zfc + 0.03), (0.3, 0.3, 0.06), mats["bitt"], parent=root)
+            torus("PadEye%.1f" % rx, (rx, ry, zfc + 0.16), 0.11, 0.025, mats["steel"], parent=root, rot=(math.radians(90), 0, 0))
+        # спасательный круг на фальшборте
+        wr = halfwidth(167.5 / L, zfc + 0.7) - 0.09
+        torus("LifeRing", (167.5, wr, zfc + 0.72), 0.36, 0.085, M.orange_paint(), parent=root, rot=(math.radians(90), 0, 0))
+        # шпигат
+        box("Scupper", (KN_X + 3.5, halfwidth((KN_X + 3.5) / L, zfc) - 0.4, zfc + 0.02), (0.5, 0.25, 0.04), mats["bitt"], parent=root)
+
     # человек
     if opts.get("figure", False):
         import figure
-        yaw = math.degrees(math.atan2(0.65, 0.75))
-        figure.mannequin("Sailor", (KN_X - 3.6, KN_Y - 2.0, zfc - DRAFT), yaw, M.oilskin())
+        yaw = math.degrees(math.atan2(0.29, 0.62))
+        figure.mannequin("Sailor", (KN_X - 2.9, KN_Y - 1.4, zfc - DRAFT), yaw, M.oilskin())
 
     # шпангоуты по всему корпусу — скелет для «призрачного» кадра
     for k, s in enumerate(uniq[2:-3]):
@@ -318,6 +353,6 @@ def build(scn, opts):
     if opts.get("ocean", True):
         from common import haze, ocean
         ocean(M.water(), (90, 0, 0), t=opts.get("t", 3.0), seabed_mat=M.seabed())
-        haze((90, 0, 0), 2600, 420, density=0.0011)
+        haze((90, 0, 0), 2600, 420, density=opts.get("haze", 0.0011))
 
     return {"root": root, "panel": panel, "ghost_mats": ghost_mats, "rope_mat": mats["rope"], "zfc": zfc - DRAFT}

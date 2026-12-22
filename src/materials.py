@@ -414,3 +414,184 @@ def seabed(name="Seabed"):
     bsdf.inputs["Base Color"].default_value = _rgb("#04161a")
     bsdf.inputs["Roughness"].default_value = 1.0
     return m
+
+
+# ─── «геройские» версии материалов: износ по кромкам, ржавчина, рифление ───
+
+def _pointiness_mask(nt, lo=0.5, hi=0.58):
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    cr = _ramp(nt, [(lo, (0, 0, 0, 1)), (hi, (1, 1, 1, 1))])
+    nt.links.new(geo.outputs["Pointiness"], cr.inputs[0])
+    return cr.outputs[0]
+
+
+def bitt_paint_hero(name="BittPaintHero"):
+    """Чёрная краска, облупленная по кромкам до металла; ржавые потёки снизу;
+    отполированный пояс там, где трётся трос."""
+    m, nt, bsdf, out = _new(name)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Object"], sep.inputs[0])
+    z = sep.outputs["Z"]
+    paint_n = _noise(nt, 7, 5, 0.6, tc.outputs["Object"])
+    paint = _ramp(nt, [(0.4, _rgb("#141617")), (0.8, _rgb("#30322f"))])
+    nt.links.new(paint_n, paint.inputs[0])
+    # сколы: кромки + шум
+    edge = _pointiness_mask(nt, 0.52, 0.6)
+    chip_n = _noise(nt, 18, 4, 0.7, tc.outputs["Object"])
+    chip = _math(nt, "MULTIPLY", edge, _math(nt, "GREATER_THAN", chip_n, 0.42))
+    # пояс износа по высоте тумбы (локальная z цилиндра: -h/2..h/2)
+    band = _math(nt, "MULTIPLY", _math(nt, "GREATER_THAN", z, -0.55), _math(nt, "LESS_THAN", z, -0.12))
+    band = _math(nt, "MULTIPLY", band, _math(nt, "GREATER_THAN", _noise(nt, 9, 3, 0.5, tc.outputs["Object"]), 0.35))
+    bare = _math(nt, "MAXIMUM", chip, _math(nt, "MULTIPLY", band, 0.8))
+    # ржавчина снизу: потёки
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (5.0, 5.0, 0.5)
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+    rust_n = _noise(nt, 2.5, 4, 0.6, mp.outputs[0])
+    low = _ramp(nt, [(0.12, (1, 1, 1, 1)), (0.55, (0, 0, 0, 1))])
+    nt.links.new(_math(nt, "ADD", z, 0.6), low.inputs[0])
+    rust = _math(nt, "MULTIPLY", low.outputs[0], _math(nt, "GREATER_THAN", rust_n, 0.5))
+    col = _mix_color(nt, bare, paint.outputs[0], _rgb("#8a8d8f"))
+    col = _mix_color(nt, rust, col, _rgb("#6b3a1e"))
+    nt.links.new(col, bsdf.inputs["Base Color"])
+    metal = _math(nt, "MULTIPLY", bare, 0.9)
+    nt.links.new(metal, bsdf.inputs["Metallic"])
+    rough = _mix_color(nt, bare, (0.42, 0.42, 0.42, 1), (0.22, 0.22, 0.22, 1))
+    rough = _mix_color(nt, rust, rough, (0.85, 0.85, 0.85, 1))
+    nt.links.new(rough, bsdf.inputs["Roughness"])
+    h = _math(nt, "ADD", _math(nt, "MULTIPLY", chip, -1.0), _math(nt, "MULTIPLY", _noise(nt, 70, 4, 0.7, tc.outputs["Object"]), 0.25))
+    nt.links.new(_bump(nt, h, 0.5, 0.004), bsdf.inputs["Normal"])
+    bsdf.inputs["Coat Weight"].default_value = 0.25
+    bsdf.inputs["Coat Roughness"].default_value = 0.15
+    return m
+
+
+def deck_paint_hero(name="DeckPaintHero", base="#2f4a44", worn="#56655f"):
+    """Мокрая палуба: рифление против скольжения, швы листов с ржавой обводкой, лужи."""
+    m, nt, bsdf, out = _new(name)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    wear = _noise(nt, 0.35, 4, 0.55, tc.outputs["Object"])
+    wear_r = _ramp(nt, [(0.42, (0, 0, 0, 1)), (0.62, (1, 1, 1, 1))])
+    nt.links.new(wear, wear_r.inputs[0])
+    col = _mix_color(nt, wear_r.outputs[0], _rgb(base), _rgb(worn))
+    # швы листов
+    br = nt.nodes.new("ShaderNodeTexBrick")
+    br.offset = 0.5
+    br.inputs["Scale"].default_value = 1.0
+    br.inputs["Mortar Size"].default_value = 0.02
+    br.inputs["Brick Width"].default_value = 6.0
+    br.inputs["Row Height"].default_value = 2.4
+    br.inputs["Color1"].default_value = (0, 0, 0, 1)
+    br.inputs["Color2"].default_value = (0, 0, 0, 1)
+    br.inputs["Mortar"].default_value = (1, 1, 1, 1)
+    nt.links.new(tc.outputs["Object"], br.inputs["Vector"])
+    seam = br.outputs["Fac"]
+    rust_n = _noise(nt, 14, 4, 0.65, tc.outputs["Object"])
+    seam_rust = _math(nt, "MULTIPLY", _math(nt, "GREATER_THAN", _noise(nt, 2.0, 3, 0.5, tc.outputs["Object"]), 0.45),
+                      _math(nt, "GREATER_THAN", rust_n, 0.35))
+    # ржавая обводка чуть шире шва
+    br2 = nt.nodes.new("ShaderNodeTexBrick")
+    br2.offset = 0.5
+    br2.inputs["Scale"].default_value = 1.0
+    br2.inputs["Mortar Size"].default_value = 0.09
+    br2.inputs["Brick Width"].default_value = 6.0
+    br2.inputs["Row Height"].default_value = 2.4
+    br2.inputs["Color1"].default_value = (0, 0, 0, 1)
+    br2.inputs["Color2"].default_value = (0, 0, 0, 1)
+    br2.inputs["Mortar"].default_value = (1, 1, 1, 1)
+    nt.links.new(tc.outputs["Object"], br2.inputs["Vector"])
+    rust = _math(nt, "MULTIPLY", br2.outputs["Fac"], seam_rust)
+    col = _mix_color(nt, rust, col, _rgb("#5e3a22"))
+    col = _mix_color(nt, seam, col, _rgb("#1a2321"))
+    # рифление: точки
+    vor = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor.inputs["Scale"].default_value = 28.0
+    nt.links.new(tc.outputs["Object"], vor.inputs["Vector"])
+    dots = _ramp(nt, [(0.18, (1, 1, 1, 1)), (0.26, (0, 0, 0, 1))])
+    nt.links.new(vor.outputs["Distance"], dots.inputs[0])
+    grain = _noise(nt, 40, 6, 0.7, tc.outputs["Object"])
+    # лужи
+    pud = _noise(nt, 0.22, 2, 0.4, tc.outputs["Object"])
+    pud_r = _ramp(nt, [(0.56, (1, 1, 1, 1)), (0.6, (0, 0, 0, 1))])
+    nt.links.new(pud, pud_r.inputs[0])
+    rough = _ramp(nt, [(0.3, (0.6, 0.6, 0.6, 1)), (0.7, (0.35, 0.35, 0.35, 1))])
+    nt.links.new(grain, rough.inputs[0])
+    rough_out = _mix_color(nt, rust, rough.outputs[0], (0.9, 0.9, 0.9, 1))
+    rough_out = _mix_color(nt, pud_r.outputs[0], rough_out, (0.03, 0.03, 0.03, 1))
+    col = _mix_color(nt, pud_r.outputs[0], col, _mix_color(nt, 0.5 if False else pud_r.outputs[0], col, (0.02, 0.03, 0.03, 1)))
+    nt.links.new(col, bsdf.inputs["Base Color"])
+    nt.links.new(rough_out, bsdf.inputs["Roughness"])
+    # рельеф: точки вверх, швы вниз, в лужах рельефа нет
+    h = _math(nt, "ADD", _math(nt, "MULTIPLY", dots.outputs[0], 0.6), _math(nt, "MULTIPLY", seam, -1.0))
+    h = _math(nt, "ADD", h, _math(nt, "MULTIPLY", grain, 0.12))
+    h = _math(nt, "MULTIPLY", h, _math(nt, "SUBTRACT", 1.0, pud_r.outputs[0]))
+    nt.links.new(_bump(nt, h, 0.35, 0.006), bsdf.inputs["Normal"])
+    return _ghostify(m, nt, bsdf.outputs[0], out)
+
+
+def rope_hero(name, length_m, color="#d2cbb6", dark="#6f6652", pitch=0.11):
+    """Канат с ворсом: пряди, волокна поперёк пряди, влажные блики."""
+    m, nt, bsdf, out = _new(name)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["UV"], sep.inputs[0])
+    along = _math(nt, "MULTIPLY", sep.outputs["X"], length_m / pitch)
+    phase = _math(nt, "ADD", along, sep.outputs["Y"])
+    frac = _math(nt, "FRACT", _math(nt, "MULTIPLY", phase, 3.0))
+    prof = _math(nt, "SINE", _math(nt, "MULTIPLY", frac, 3.14159))
+    # волокна внутри пряди: идут под углом к пряди
+    fib_phase = _math(nt, "SUBTRACT", _math(nt, "MULTIPLY", sep.outputs["Y"], 18.0), _math(nt, "MULTIPLY", along, 0.5))
+    fib = _math(nt, "ABSOLUTE", _math(nt, "SINE", _math(nt, "MULTIPLY", fib_phase, 3.14159)))
+    fuzz = _noise(nt, 160, 5, 0.75, tc.outputs["Object"])
+    h = _math(nt, "ADD", prof, _math(nt, "MULTIPLY", fib, 0.18))
+    h = _math(nt, "ADD", h, _math(nt, "MULTIPLY", fuzz, 0.22))
+    cr = _ramp(nt, [(0.2, _rgb(dark)), (0.95, _rgb(color))])
+    nt.links.new(h, cr.inputs[0])
+    dirt = _noise(nt, 1.5, 3, 0.5, tc.outputs["Object"])
+    dirt_r = _ramp(nt, [(0.45, (1, 1, 1, 1)), (0.7, (0.55, 0.5, 0.42, 1))])
+    nt.links.new(dirt, dirt_r.inputs[0])
+    mixed = nt.nodes.new("ShaderNodeMix")
+    mixed.data_type = "RGBA"
+    mixed.blend_type = "MULTIPLY"
+    mixed.inputs[0].default_value = 1.0
+    nt.links.new(cr.outputs[0], mixed.inputs[6])
+    nt.links.new(dirt_r.outputs[0], mixed.inputs[7])
+    nt.links.new(mixed.outputs[2], bsdf.inputs["Base Color"])
+    wet = _noise(nt, 6, 3, 0.5, tc.outputs["Object"])
+    rough = _ramp(nt, [(0.35, (0.75, 0.75, 0.75, 1)), (0.7, (0.4, 0.4, 0.4, 1))])
+    nt.links.new(wet, rough.inputs[0])
+    nt.links.new(rough.outputs[0], bsdf.inputs["Roughness"])
+    bsdf.inputs["Sheen Weight"].default_value = 0.8
+    bsdf.inputs["Sheen Roughness"].default_value = 0.6
+    nt.links.new(_bump(nt, h, 0.9, 0.012), bsdf.inputs["Normal"])
+    g = nt.nodes.new("ShaderNodeValue")
+    g.name = "glow"
+    g.outputs[0].default_value = 0.0
+    bsdf.inputs["Emission Color"].default_value = (1.0, 0.55, 0.15, 1)
+    nt.links.new(_math(nt, "MULTIPLY", g.outputs[0], 6.0), bsdf.inputs["Emission Strength"])
+    return m
+
+
+def orange_paint(name="OrangePaint"):
+    m, nt, bsdf, out = _new(name)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    n = _noise(nt, 8, 4, 0.6, tc.outputs["Object"])
+    r = _ramp(nt, [(0.4, _rgb("#d85a1a")), (0.8, _rgb("#f0803a"))])
+    nt.links.new(n, r.inputs[0])
+    nt.links.new(r.outputs[0], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.45
+    return m
+
+
+def chain_steel(name="ChainSteel"):
+    m, nt, bsdf, out = _new(name)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    n = _noise(nt, 12, 5, 0.65, tc.outputs["Object"])
+    r = _ramp(nt, [(0.35, _rgb("#2a2c2e")), (0.75, _rgb("#6b4a33"))])
+    nt.links.new(n, r.inputs[0])
+    nt.links.new(r.outputs[0], bsdf.inputs["Base Color"])
+    bsdf.inputs["Metallic"].default_value = 0.7
+    bsdf.inputs["Roughness"].default_value = 0.55
+    nt.links.new(_bump(nt, _noise(nt, 60, 4, 0.7, tc.outputs["Object"]), 0.3, 0.005), bsdf.inputs["Normal"])
+    return m

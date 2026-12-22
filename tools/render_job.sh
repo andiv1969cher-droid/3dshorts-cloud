@@ -7,7 +7,7 @@ RES="${RES:-1080x1920}"; MRES="${MRES:-540x960}"
 BLENDER="${BLENDER:-$HOME/blender/blender}"
 mkdir -p "$OUT"
 case "$JOB" in
-  S*) "$BLENDER" -b -noaudio --python-exit-code 1 -P src/render.py -- --shot "$JOB" --out "$OUT/$JOB.png" --samples "$SAMPLES" --res "$RES" ;;
+  S*|H*) "$BLENDER" -b -noaudio --python-exit-code 1 -P src/render.py -- --shot "$JOB" --out "$OUT/$JOB.png" --samples "$SAMPLES" --res "$RES" ;;
   M1a) "$BLENDER" -b -noaudio --python-exit-code 1 -P src/render.py -- --motion M1 --frames 0-11  --out "$OUT" --samples "$MSAMPLES" --res "$MRES" ;;
   M1b) "$BLENDER" -b -noaudio --python-exit-code 1 -P src/render.py -- --motion M1 --frames 12-23 --out "$OUT" --samples "$MSAMPLES" --res "$MRES" ;;
   M1c) "$BLENDER" -b -noaudio --python-exit-code 1 -P src/render.py -- --motion M1 --frames 24-35 --out "$OUT" --samples "$MSAMPLES" --res "$MRES" ;;
