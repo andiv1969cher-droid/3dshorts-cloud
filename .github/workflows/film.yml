@@ -121,5 +121,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="stop3-${{ github.run_number }}"
-          gh release create "$TAG" pack/* --title "СТОП 3 · превью ролика · прогон ${{ github.run_number }}" \
+          gh release create "$TAG" pack/*.mp4 pack/*.jpg pack/*.txt --title "СТОП 3 · превью ролика · прогон ${{ github.run_number }}" \
             --notes "Черновой превью целиком под озвучку, звук кодом. Времена рендера — render_times.txt." || true

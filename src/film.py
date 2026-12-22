@@ -20,18 +20,31 @@ WORLD_O = dict(sun_elev=5.0, sun_rot=160, sun_int=0.3, dust=3.5, sun_disc=False)
 POST = dict(glare=0.4, vignette=0.5, grain=0.07, warm=0.05)
 
 
+def _fill(cx, cy, cz, key_az, dist=3.0, dz=1.8, energy=140.0):
+    """Заполняющий свет с теневой стороны тумбы: напротив ключевого солнца (этап 4, п.3)."""
+    a = math.radians(key_az + 180.0)
+    return dict(loc=(cx + dist * math.cos(a), cy + dist * math.sin(a), cz + dz), energy=energy,
+                color=(1.0, 0.8, 0.62), radius=1.4)
+
+
+FILL_M = [_fill(KX, KY, ZFC, KEY_M["azimuth_deg"])]
+FILL_O = [_fill(BX, 0.0, ZD, KEY_O["azimuth_deg"], dist=1.8, dz=2.4)]
+# сцена D (облёт битенга снизу) — темнее всех: второй, более сильный источник ниже и ближе
+FILL_D = FILL_O + [_fill(BX, 0.0, ZD, KEY_O["azimuth_deg"] + 60.0, dist=2.2, dz=0.9, energy=220.0)]
+
+
 def _bez(p0, p1, p2, t):
     return tuple((1 - t) ** 2 * p0[i] + 2 * (1 - t) * t * p1[i] + t ** 2 * p2[i] for i in range(3))
 
 
 def base_m(**kw):
-    o = dict(hero=True, world=WORLD_M, key=KEY_M, post=POST, exposure=0.1, haze=0.0022)
+    o = dict(hero=True, world=WORLD_M, key=KEY_M, fill=FILL_M, post=POST, exposure=0.1, haze=0.0022)
     o.update(kw)
     return o
 
 
 def base_o(**kw):
-    o = dict(hero=True, world=WORLD_O, key=KEY_O, post=POST, exposure=0.1, haze=0.0026)
+    o = dict(hero=True, world=WORLD_O, key=KEY_O, fill=FILL_O, post=POST, exposure=0.1, haze=0.0026)
     o.update(kw)
     return o
 
@@ -105,9 +118,9 @@ def cam_H(tl, d):
 def cam_I(tl, d):
     """От рук матроса вдоль троса к тумбам."""
     p = smooth(tl / d)
-    loc = vlerp((KX - 3.4, KY - 2.6, ZFC + 1.35), (KX - 0.9, KY - 1.9, ZFC + 1.0), p)
+    loc = vlerp((KX - 4.0, KY - 3.4, ZFC + 1.5), (KX - 1.5, KY - 2.7, ZFC + 1.15), p)
     tgt = vlerp((KX - 2.3, KY - 1.1, ZFC + 1.03), (KX + 0.2, KY, ZFC + 0.6), p)
-    return loc, tgt, lerp(40, 45, p), (lerp(1.6, 2.2, p), 2.2)
+    return loc, tgt, lerp(40, 45, p), (lerp(2.6, 3.0, p), 2.2)
 
 
 def cam_J(tl, d):
@@ -185,7 +198,7 @@ SHOTS = [
     dict(name="C", t0=5.10, t1=7.25, ship="old", cam=cam_C, xfade=0.0,
          opts=lambda tl, d: base_o(figure=True, t=3 + tl)),
     dict(name="D", t0=7.25, t1=11.35, ship="old", cam=cam_D, xfade=0.0,
-         opts=lambda tl, d: base_o(figure=True, t=5 + tl)),
+         opts=lambda tl, d: base_o(figure=True, fill=FILL_D, t=5 + tl)),
     dict(name="E", t0=11.35, t1=14.65, ship="old", cam=cam_E, xfade=0.0,
          opts=lambda tl, d: base_o(ghost=smooth(tl / 1.0), path=tl > 2.2, ocean=False, t=9 + tl)),
     dict(name="F", t0=14.65, t1=17.55, ship="old", cam=cam_F, xfade=0.0,

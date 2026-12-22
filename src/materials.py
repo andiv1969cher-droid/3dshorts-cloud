@@ -239,8 +239,8 @@ def dark_glass(name="DarkGlass"):
 def oilskin(name="Oilskin"):
     m, nt, bsdf, out = _new(name)
     bsdf.inputs["Base Color"].default_value = _rgb("#1a1d20")
-    bsdf.inputs["Roughness"].default_value = 0.32
-    bsdf.inputs["Coat Weight"].default_value = 0.5
+    bsdf.inputs["Roughness"].default_value = 0.72   # матовая ткань, не пластик (этап 4)
+    bsdf.inputs["Coat Weight"].default_value = 0.0
     return m
 
 

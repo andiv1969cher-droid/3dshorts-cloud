@@ -350,6 +350,18 @@ def key_sun(azimuth_deg, elevation_deg, strength=3.0, color=(1.0, 0.78, 0.55), a
     return ob
 
 
+def fill_light(loc, energy=120.0, color=(1.0, 0.8, 0.6), radius=1.2, name="Fill"):
+    """Мягкий заполняющий свет с теневой стороны (точечный с большим радиусом)."""
+    ld = bpy.data.lights.new(name, "POINT")
+    ld.energy = energy
+    ld.color = color
+    ld.shadow_soft_size = radius
+    ob = bpy.data.objects.new(name, ld)
+    ob.location = loc
+    link(ob)
+    return ob
+
+
 def cinematic_post(scn, glare=0.35, vignette=0.45, grain=0.06, warm=0.04):
     """Композитинг: блум на бликах, виньетка, зерно, тёплые света / холодные тени."""
     scn.use_nodes = True

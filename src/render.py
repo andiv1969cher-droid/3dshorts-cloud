@@ -42,6 +42,8 @@ def build(ship, opts):
         info = ship_old.build(scn, opts)
     if opts.get("key"):
         common.key_sun(**opts["key"])
+    for i, f in enumerate(opts.get("fill") or []):
+        common.fill_light(name=f"Fill{i}", **f)
     if opts.get("post"):
         common.cinematic_post(scn, **(opts["post"] if isinstance(opts["post"], dict) else {}))
     return scn, info
