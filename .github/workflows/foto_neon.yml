@@ -1,0 +1,73 @@
+name: foto_neon
+on:
+  workflow_dispatch:
+    inputs:
+      query:
+        description: "поиск фото на Wikimedia Commons"
+        default: "container terminal aerial view"
+      photo_url:
+        description: "прямая ссылка на фото (если задана — поиск не нужен)"
+        default: ""
+      box:
+        description: "рамка объекта x0,y0,x1,y1 в кадре 1920×1080 (пусто — центр)"
+        default: ""
+      effects:
+        default: "1,12,13"
+      title:
+        default: "ПОРТ · СХЕМА"
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core fonts-roboto python3-numpy python3-pil >/dev/null
+      - name: photo
+        run: |
+          mkdir -p out
+          if [ -n "${{ inputs.photo_url }}" ]; then
+            curl -fsSL -A "neon-proto/1.0 (contact: cptand@gmail.com)" -o out/photo_src.jpg "${{ inputs.photo_url }}"
+            echo "source: ${{ inputs.photo_url }}" > out/photo_source.txt
+          else
+            python3 - <<'EOF'
+          import json, urllib.request, urllib.parse
+          q = urllib.parse.quote("${{ inputs.query }}")
+          url = ("https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=filetype:bitmap%20" + q +
+                 "&gsrnamespace=6&gsrlimit=20&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=1920&format=json")
+          req = urllib.request.Request(url, headers={"User-Agent": "neon-proto/1.0 (contact: cptand@gmail.com)"})
+          data = json.load(urllib.request.urlopen(req, timeout=60))
+          pages = sorted(data["query"]["pages"].values(), key=lambda p: p.get("index", 99))
+          pick = None
+          for p in pages:
+              ii = p["imageinfo"][0]
+              if ii.get("mime") == "image/jpeg" and ii.get("width", 0) >= 1600 and ii["width"] >= ii["height"] * 1.2:
+                  pick = (p["title"], ii); break
+          if not pick:
+              raise SystemExit("фото не найдено")
+          title, ii = pick
+          em = ii.get("extmetadata", {})
+          lic = em.get("LicenseShortName", {}).get("value", "?"); art = em.get("Artist", {}).get("value", "?")
+          open("out/photo_source.txt", "w").write("%s\n%s\nлицензия: %s\nавтор: %s\n" % (title, ii["descriptionurl"], lic, art))
+          req = urllib.request.Request(ii["thumburl"], headers={"User-Agent": "neon-proto/1.0 (contact: cptand@gmail.com)"})
+          open("out/photo_src.jpg", "wb").write(urllib.request.urlopen(req, timeout=120).read())
+          print(title, lic)
+          EOF
+          fi
+          cat out/photo_source.txt
+          # кадр 1920×1080 с сеткой координат, чтобы выбрать рамку объекта глазами
+          ffmpeg -loglevel error -y -i out/photo_src.jpg -vf "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,drawgrid=w=192:h=108:t=1:c=yellow@0.6,drawtext=text='%{eif\:0\:d}':x=4:y=4:fontsize=1:fontcolor=yellow" out/photo_grid.jpg
+          ffmpeg -loglevel error -y -i out/photo_src.jpg -vf "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080" out/photo_1080.jpg
+      - name: render
+        run: |
+          python3 proto/neon/foto_neon.py --photo out/photo_1080.jpg --box "${{ inputs.box }}" --effects "${{ inputs.effects }}" --title "${{ inputs.title }}" --out frames
+          for D in frames/F*; do
+            B=$(basename $D)
+            ffmpeg -loglevel error -y -framerate 25 -i $D/f_%04d.png -c:v libx264 -crf 18 -pix_fmt yuv420p -movflags +faststart out/$B.mp4
+            ffmpeg -loglevel error -y -i out/$B.mp4 -vf scale=960:-2 -c:v libx264 -crf 24 -pix_fmt yuv420p -movflags +faststart out/${B}_web.mp4
+            ffmpeg -loglevel error -y -i $D/f_0075.png -vf scale=960:-2 out/${B}_web.jpg
+          done
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foto-neon
+          path: out
